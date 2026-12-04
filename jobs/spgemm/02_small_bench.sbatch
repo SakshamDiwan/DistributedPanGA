@@ -12,6 +12,16 @@
 set -eo pipefail
 source "$HOME/pga-jobs/spgemm/bench.sh"
 set -u
-benchmark yeast7 "$fixture/yeast/yeast7" 10 8 "$SCRATCH/pga-human/yeast7-fgafix-login/fixed.sorted.paf"
-benchmark scerevisiae8 "$fixture/scerevisiae8/scerevisiae8" 10 8
-for f in 50 100; do benchmark yeast7 "$fixture/yeast/yeast7" "$f" 8; done
+# A single case fits a debug retry when a full sweep exceeds the walltime.
+case ${PGA_CASE:-all} in
+    all) cases=(yeast10 scer10 yeast50 yeast100) ;;
+    yeast10|scer10|yeast50|yeast100) cases=("$PGA_CASE") ;;
+    *) echo "Unknown PGA_CASE: $PGA_CASE" >&2; exit 2 ;;
+esac
+for trial in "${cases[@]}"; do
+    case "$trial" in
+        yeast10) benchmark yeast7 "$fixture/yeast/yeast7" 10 8 "$SCRATCH/pga-human/yeast7-fgafix-login/fixed.sorted.paf" ;;
+        scer10) benchmark scerevisiae8 "$fixture/scerevisiae8/scerevisiae8" 10 8 ;;
+        *) benchmark yeast7 "$fixture/yeast/yeast7" "${trial#yeast}" 8 ;;
+    esac
+done
