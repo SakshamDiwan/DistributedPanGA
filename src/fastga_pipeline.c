@@ -15,6 +15,7 @@
 #include "alncode.h"
 #include "fastga_pipeline.h"
 #include "kmer_adapter.h"
+#include "task_plan.h"
 
 // constants.h (pulled in via kmer_adapter.h -> record.h) defines KMER as the
 // integer literal 40. FastGA's pipeline uses KMER as a runtime int variable.
@@ -67,16 +68,7 @@ extern int rmsd_sort(uint8 *array, int64 nelem, int rsize, int ksize,
 // ============================================================================
 
 extern int    NTHREADS;
-extern int    NPARTS;
 extern int    SELF;
-
-// Phase 4b: per-destination-rank seed routing.
-// If RankForPair is non-NULL, new_self_merge_thread routes seeds by
-// RankForPair[icont * NCONTS + jcont] instead of Select[icont]. NUNITS is
-// the number of slots in N_Units / C_Units per local thread (= world_size
-// in distributed mode, = NPARTS in single-rank mode).
-extern int8_t *RankForPair;
-extern int     NUNITS;
 extern int    SOFT_MASK;
 extern int    VERBOSE;
 extern int    KMER;
@@ -98,8 +90,6 @@ extern int    NCONTS;
 extern int64  AMXPOS, BMXPOS, MAXDAG;
 extern int    DBYTE;
 
-extern int   *Select;
-extern int   *IDBsplit;
 extern int   *Perm1, *Perm2;
 extern char  *SORT_PATH;
 extern char  *ALGN_UNIQ;
@@ -108,18 +98,6 @@ extern char  *ALGN_PAIR;
 // ============================================================================
 // Types
 // ============================================================================
-
-// IOBuffer typedef lives in fastga_pipeline.h (shared with the driver).
-
-extern IOBuffer *N_Units;
-extern IOBuffer *C_Units;
-
-extern SeedUnit *N_SeedUnits;
-extern SeedUnit *C_SeedUnits;
-extern uint8    *Recv_N_Data;
-extern uint8    *Recv_C_Data;
-extern int64     Recv_N_Len;
-extern int64     Recv_C_Len;
 
 typedef struct {
     int   beg;
@@ -132,10 +110,6 @@ typedef struct {
     int          tid;
     int          pbeg, pend;
     uint8       *cache;
-    SeedUnit    *nunit;
-    SeedUnit    *cunit;
-    int64       *nbuck;
-    int64       *cbuck;
     int64        nhits;
     int64        tseed;
 } SP;
@@ -182,6 +156,9 @@ typedef struct {
     Align_Spec *spec;
     Alignment   align;
     Overlap     ovl;
+    char       *abuf;          // private buffer for contig A when it is complemented here
+                               // (no shared reverse complement); otherwise align.aseq/bseq
+                               // point into the node-shared genome
 } Contig_Bundle;
 
 typedef struct {
@@ -222,6 +199,31 @@ static void maheap(int s, Overlap **heap, int hsize);
 PairSearchStats Pair_Search_Stats;
 PairTaskHook    Pair_Task_Hook = NULL;
 
+// The merge runs twice. Counting pass (Task_Seed_Counts set): count the seeds of every
+// task, task = [type][anchor][partner]. Fill pass (Seed_Fill_Base set): write each seed
+// straight to Seed_Fill_Base + Seed_Fill_Cursor[task]++ * seed bytes. Opposite-strand (C)
+// seeds get bit 7 of the LCP byte set (LCP <= 40), since the strand is not otherwise
+// recoverable from a seed.
+uint8  *Seed_Fill_Base   = NULL;
+int64  *Seed_Fill_Cursor = NULL;
+
+// Node-shared unpacked genome: contig i starts at Shared_Seq + Shared_Off[i], laid out
+// exactly as Get_Contig(NUMERIC) leaves a buffer (4 before, bases 0-3, 4 after, plus the
+// same trailing bytes). Shared_RC (optional): contig i complemented by Complement_Seq, same
+// layout and offsets; opposite-strand tasks point at it instead of copying and complementing
+// contig A for every piece. NULL = copy + Complement_Seq. Read-only: never complement in place.
+char     *Shared_Seq = NULL;
+int64    *Shared_Off = NULL;
+char     *Shared_RC  = NULL;
+
+// Window-group mode. When Group_Mode is set, align_contigs processes only windows whose
+// first band lies in [Group_Lo, Group_Hi] and, instead of running step 6, appends its raw
+// alignments to Group_Raw (Group_Raw_Nlas of them).
+int    Group_Mode = 0;
+int64  Group_Lo = 0, Group_Hi = -1;
+uint8 *Group_Raw = NULL;
+int64  Group_Raw_Len = 0, Group_Raw_Cap = 0, Group_Raw_Nlas = 0;
+
 static double pss_now(void)
 { struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC,&ts);
@@ -236,10 +238,6 @@ void *new_self_merge_thread(void *args)
 { SP *parm = (SP *) args;
   int tid          = parm->tid;
   uint8 *cache     = parm->cache;
-  SeedUnit  *nunit = parm->nunit;
-  SeedUnit  *cunit = parm->cunit;
-  int64     *nbuck = parm->nbuck;
-  int64     *cbuck = parm->cbuck;
   KmerStreamAdapter *kmer_table = parm->kmer_table;
 
   int64   tbeg, tend;
@@ -344,53 +342,37 @@ void *new_self_merge_thread(void *args)
       if (SOFT_MASK) mlen = plen;
       if (suf1[ENTRY_MASK_BYTE_OFFSET] >= mlen) continue;
 
-      { int       idest, isign, jsign;
-        SeedUnit *ou;
-        int64    *bk;
+      { int       isign, jsign;
         uint8    *p, *pay1;
-        int64     jcont;
-        uint8    *jptr = (uint8 *) (&jcont);
         int64     jcont_mask = ((int64) 1 << (8 * B_CONTIG_STRAND_BYTES - 1)) - 1;
 
         pay1 = suf1+ENTRY_PAYLOAD_OFFSET;
         isign = (pay1[PAYLOAD_STRAND_BYTE_OFFSET] & 0x80);
         if (isign) pay1[PAYLOAD_STRAND_BYTE_OFFSET] &= 0x7f;
         memcpy(iptr,pay1+A_POSITION_BYTES,A_CONTIG_STRAND_BYTES);
-        idest = Select[icont];   // fallback for non-distributed mode
 
         for (p = low+ENTRY_PAYLOAD_OFFSET; p < hgh; p += kbyte)
-          { if (p == pay1) continue;
+          { int64 jc = 0, tix;
+            if (p == pay1) continue;
             if (p[-2] >= mlen) continue;
             jsign = (p[PAYLOAD_STRAND_BYTE_OFFSET] & 0x80);
 
-            // Phase 4b: route by RankForPair[icont, jcont] if available.
-            // Otherwise keep original Select[icont] routing.
-            if (RankForPair != NULL) {
-              jcont = 0;
-              memcpy(jptr, p+B_POSITION_BYTES, B_CONTIG_STRAND_BYTES);
-              jcont &= jcont_mask;   // strip jsign bit
-              idest = RankForPair[icont * (int64) NCONTS + jcont];
-            }
-
-            if (isign == jsign)
-              { ou = nunit + idest;
-                bk = nbuck;
+            // task = [type][anchor][partner]; counting pass counts, fill pass writes
+            memcpy(&jc, p+B_POSITION_BYTES, B_CONTIG_STRAND_BYTES);
+            jc &= jcont_mask;                // strip the strand bit
+            tix = ((isign != jsign) * (int64) NCONTS + icont) * NCONTS + jc;
+            if (Seed_Fill_Base != NULL)
+              { uint8 *dst = Seed_Fill_Base
+                           + (Seed_Fill_Cursor[tix]++) * (1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES);
+                *dst++ = plen | ((isign != jsign) ? 0x80 : 0);
+                memcpy(dst,pay1,A_PAYLOAD_BYTES);
+                dst += A_PAYLOAD_BYTES;
+                memcpy(dst,p,B_PAYLOAD_BYTES);
               }
-            else
-              { ou = cunit + idest;
-                bk = cbuck;
-              }
-            seed_unit_ensure(ou, 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES);
-            { uint8 *dst = ou->data + ou->len;
-              *dst++ = plen;
-              memcpy(dst,pay1,A_PAYLOAD_BYTES);
-              dst += A_PAYLOAD_BYTES;
-              memcpy(dst,p,B_PAYLOAD_BYTES);
-            }
-            ou->len += 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES;
+            else if (Task_Seed_Counts != NULL)
+              Task_Seed_Counts[tix] += 1;
             nhits += 1;
             tseed += plen;
-            bk[icont] += 1;
           }
         if (isign) pay1[PAYLOAD_STRAND_BYTE_OFFSET] |= 0x80;
       }
@@ -451,12 +433,6 @@ void self_adaptamer_merge(KmerStreamAdapter *kmer_table, PayloadLayout *payload_
   for (i = 0; i < NTHREADS; i++)
     { parm[i].tid   = i;
       parm[i].cache = cache + i * (payload_layout->largest_prefix_group_num_entries+1) * ADAPTER_ENTRY_BYTES;
-      parm[i].nunit = N_SeedUnits + i * NUNITS;
-      parm[i].cunit = C_SeedUnits + i * NUNITS;
-      parm[i].nbuck = N_Units[i * NUNITS].buck;
-      parm[i].cbuck = C_Units[i * NUNITS].buck;
-      bzero(parm[i].nbuck,sizeof(int64)*NCONTS);
-      bzero(parm[i].cbuck,sizeof(int64)*NCONTS);
     }
 
   for (i = 1; i < NTHREADS; i++)
@@ -563,265 +539,18 @@ static int entwine(Path *jpath, uint8 *jtrace, Path *kpath, uint8 *ktrace, int *
 // align_contigs
 // ============================================================================
 
-static void align_contigs(uint8 *beg, uint8 *end, int swide, int ctg1, int ctg2,
-                          Contig_Bundle *pair)
-{ Overlap    *ovl   = &(pair->ovl);
-  int         comp  = (ovl->flags != 0);
-  Work_Data  *work  = pair->work;
-  Align_Spec *spec  = pair->spec;
-  Alignment  *align = &(pair->align);
-  Path       *path  = align->path;
-  FILE       *ofile = pair->ofile;
-  FILE       *tfile = pair->tfile;
+// Step 6 of align_contigs (FastGA.c), unchanged, as a function so it can also run
+// once per giant over the raw alignments of all its window groups. oblock holds nlas
+// raw overlaps (OVL_SIZE + trace each) in the order step 5 produced them; survivors
+// are written to ofile. Returns the bytes written.
+static int64 cleanup_overlaps(void *oblock, int64 nlas, FILE *ofile, int tid,
+                              int64 *nliv, int64 *ncov)
+{ Overlap **perm;
+  int      j, k, where, dist;
+  int64    nmem;
 
-  uint8 *b, *m, *e;
-  int    alnMin;
-  double alnRate;
-  int64  nhit, nlas, nmem, nliv, ncov;
-  int64  alen, blen, mlen;
-  int64  aoffset, doffset;
-  int    new, aux;
-  int64  ndiag, cdiag;
-  uint8 *_ndiag = (uint8 *) (&ndiag);
-  int    self;
-  int64  ipost, apost;
-  uint8 *_ipost = (uint8 *) (&ipost);
-  uint8 *_apost = (uint8 *) (&apost);
-
-  ctg1 = Perm1[ctg1];
-  ctg2 = Perm2[ctg2];
-
-  if (pair->gdb1->contigs[ctg1].boff < 0 || pair->gdb2->contigs[ctg2].boff < 0)
-    return;
-
-  alnMin  = ALIGN_MIN - 50;
-  alnRate = ALIGN_RATE + .05;
-
-  // Zero int64 slots before partial-byte memcpy fills only their LSBs.
-  // (FastGA.c:3016-3018)
-  ndiag = 0;
-  ipost = 0;
-  apost = 0;
-
-  blen   = pair->gdb2->contigs[ctg2].clen;
-  alen   = pair->gdb1->contigs[ctg1].clen;
-  mlen   = alen+blen;
-
-  nhit = nlas = nmem = nliv = ncov = 0;
-
-  if (SELF && ctg1 == ctg2 && !comp)
-    self = 1;
-  else
-    self = 0;
-
-  doffset = alen - MAXDAG;
-  aoffset = alen - AMXPOS;
-
-  b = e = beg + (DBYTE+2);
-  memcpy(_ndiag,e,DBYTE);
-  cdiag = ndiag;
-  while (ndiag == cdiag && e < end)
-    { e += swide;
-      memcpy(_ndiag,e,DBYTE);
-    }
-  new = 1;
-
-  while (1)
-    { m = e;
-      aux = 0;
-      while (ndiag == cdiag+1 && e < end)
-        { e += swide;
-          memcpy(_ndiag,e,DBYTE);
-          aux = 1;
-        }
-
-      if (new || aux)
-        { int    go, lcp, wch, mix, cov;
-          int64  ahgh, alow, amid, alast;
-          int64  anti, eant;
-          int    dgmin, dgmax, dg;
-          uint8 *s, *t;
-
-          alast = -1;
-          e -= DBYTE;
-          m -= DBYTE;
-
-          s = b-DBYTE;
-          memcpy(_ipost,s,DBYTE);
-          t = m;
-          if (aux) memcpy(_apost,t,DBYTE);
-          else apost = MAX_INT64;
-
-          dgmin = 2*BUCK_WIDTH;
-          dgmax = 0;
-          ahgh = -CHAIN_BREAK;
-          if (apost < ipost) alow = apost;
-          else alow = ipost;
-          cov = 0;
-          go = 1;
-          mix = 0;
-
-          while (go)
-            { if (apost < ipost)
-                { lcp = t[-2];
-                  dg = t[-1] + BUCK_WIDTH;
-                  anti = apost;
-                  t += swide;
-                  if (t >= e) apost = MAX_INT64;
-                  else memcpy(_apost,t,DBYTE);
-                  wch = 0x2;
-                }
-              else
-                { lcp = s[-2];
-                  dg = s[-1];
-                  anti = ipost;
-                  s += swide;
-                  if (s >= m)
-                    { if (s > m) go = 0;
-                      else ipost = MAX_INT64;
-                    }
-                  else memcpy(_ipost,s,DBYTE);
-                  wch = 0x1;
-                }
-              lcp <<= 1;
-
-              if (anti < ahgh + CHAIN_BREAK)
-                { int64 cps;
-                  cps = anti + lcp;
-                  if (cps > ahgh)
-                    { if (anti >= ahgh) cov += lcp;
-                      else cov += cps-ahgh;
-                      ahgh = cps;
-                    }
-                  mix |= wch;
-                  if (dg < dgmin) dgmin = dg;
-                  else if (dg > dgmax) dgmax = dg;
-                }
-              else
-                { if (cov >= CHAIN_MIN && (mix != 1 || new))
-                    { nhit += 1;
-
-                      if (ctg1 != ovl->aread)
-                        { if (Get_Contig(pair->gdb1,ctg1,NUMERIC,align->aseq) == NULL) exit (1);
-                          align->alen = alen;
-                          ovl->aread  = ctg1;
-                          if (comp) Complement_Seq(align->aseq,align->alen);
-                        }
-                      if (ctg2 != ovl->bread)
-                        { if (Get_Contig(pair->gdb2,ctg2,NUMERIC,align->bseq) == NULL) exit (1);
-                          align->blen = blen;
-                          ovl->bread  = ctg2;
-                        }
-
-                      dgmin += (cdiag<<BUCK_SHIFT);
-                      dgmax += (cdiag<<BUCK_SHIFT);
-                      if (comp)
-                        { dgmin += doffset;
-                          dgmax += doffset;
-                          alow  += aoffset;
-                          ahgh  += aoffset;
-                        }
-                      else
-                        { dgmin -= BMXPOS;
-                          dgmax -= BMXPOS;
-                        }
-
-                      if (ahgh > alast)
-                        { int rlen;
-                          if (alow < alast) alow = alast;
-                          ahgh -= BUCK_ANTI;
-                          do {
-                            amid = alow + BUCK_ANTI;
-                            if (amid > ahgh)
-                              { amid = ahgh;
-                                if (amid + dgmin < 0)
-                                  { dgmin = -amid;
-                                    if (dgmin > dgmax) break;
-                                  }
-                              }
-                            if (self)
-                              { if (dgmin > 0)
-                                  { if (Local_Alignment(align,work,spec,
-                                                        dgmin,dgmax,amid,dgmin-1,-1)) exit (1); }
-                                else if (dgmax < 0)
-                                  { if (Local_Alignment(align,work,spec,
-                                                        dgmin,dgmax,amid,-1,-(dgmax+1))) exit (1); }
-                                else
-                                  path->abpos = path->aepos = 0;
-                              }
-                            else
-                              { if (Local_Alignment(align,work,spec,dgmin,dgmax,amid,-1,-1)) exit(1); }
-
-                            rlen = path->aepos - path->abpos;
-                            if (rlen >= alnMin && alnRate*rlen >= path->diffs)
-                              { Compress_TraceTo8(ovl,0);
-                                if (fwrite(ovl,OVL_SIZE,1,tfile) != 1)
-                                  { fprintf(stderr,"%s: Cannot write overlap gather file %s/%s.%d.las\n",
-                                           Prog_Name,SORT_PATH,ALGN_PAIR,pair->tid); exit (1); }
-                                if (fwrite(ovl->path.trace,ovl->path.tlen,1,tfile) != 1)
-                                  { fprintf(stderr,"%s: Cannot write overlap gather file %s/%s.%d.las\n",
-                                           Prog_Name,SORT_PATH,ALGN_PAIR,pair->tid); exit (1); }
-                                nlas += 1;
-                                nmem += path->tlen + OVL_SIZE;
-                              }
-                            if (comp)
-                              eant = mlen-(path->abpos+path->bbpos);
-                            else
-                              eant = path->aepos+path->bepos;
-                            if (eant <= alow) alow = amid;
-                            else alow = eant;
-                          } while (alow < ahgh);
-                          alast = alow;
-                        }
-                    }
-                  if (go)
-                    { cov = lcp;
-                      ahgh = anti + lcp;
-                      mix = wch;
-                      alow = anti;
-                      dgmin = dgmax = dg;
-                    }
-                }
-            }
-          e += DBYTE;
-          m += DBYTE;
-
-          // Reset partial-byte int64s before the next chain reads into them.
-          // (FastGA.c:3384)
-          ipost = apost = 0;
-        }
-
-      if (e >= end) break;
-
-      if (aux)
-        { b = m;
-          cdiag += 1;
-          new = 0;
-        }
-      else
-        { b = e;
-          cdiag = ndiag;
-          while (ndiag == cdiag && e < end)
-            { e += swide;
-              memcpy(_ndiag,e,DBYTE);
-            }
-          new = 1;
-        }
-    }
-
-  if (nlas > 0)
-    { void    *oblock;
-      Overlap **perm;
-      int      j, k, where, dist;
-
-      oblock = Malloc(nmem,"Allocating overlap block");
-      perm   = Malloc(nlas*sizeof(Overlap *),"Allocating permutation array");
-      if (oblock == NULL || perm == NULL) exit (1);
-
-      rewind(tfile);
-      if (fread(oblock,nmem,1,tfile) != 1)
-        { fprintf(stderr,"\n%s: Cannot read overlap gather file %s/%s.%d.las\n",
-                         Prog_Name,SORT_PATH,ALGN_PAIR,pair->tid); exit (1); }
+  perm = Malloc(nlas*sizeof(Overlap *),"Allocating permutation array");
+  if (perm == NULL) exit (1);
 
       { void *off;
         off = oblock;
@@ -936,24 +665,311 @@ static void align_contigs(uint8 *beg, uint8 *end, int swide, int ctg1, int ctg2,
           o->flags &= RESET_FLAGS;
           if (fwrite( ((char *) o)+PTR_SIZE, EXO_SIZE, 1, ofile) != 1)
             { fprintf(stderr,"%s: Could not write to overlap block file %s/%s.%d.las\n",
-                             Prog_Name,SORT_PATH,ALGN_UNIQ,pair->tid); exit (1); }
+                             Prog_Name,SORT_PATH,ALGN_UNIQ,tid); exit (1); }
           if (hasmem)
             { if (fwrite(o->path.trace, o->path.tlen, 1, ofile) != 1)
                 { fprintf(stderr,"%s: Could not write to overlap block file %s/%s.%d.las\n",
-                                 Prog_Name,SORT_PATH,ALGN_UNIQ,pair->tid); exit (1); }
+                                 Prog_Name,SORT_PATH,ALGN_UNIQ,tid); exit (1); }
               free(o->path.trace);
             }
           else
             { if (fwrite( (char *) (o+1), o->path.tlen, 1, ofile) != 1)
                 { fprintf(stderr,"%s: Could not write to overlap block file %s/%s.%d.las\n",
-                                 Prog_Name,SORT_PATH,ALGN_UNIQ,pair->tid); exit (1); }
+                                 Prog_Name,SORT_PATH,ALGN_UNIQ,tid); exit (1); }
             }
-          nliv += 1;
-          ncov += o->path.aepos - o->path.abpos;
+          *nliv += 1;
+          *ncov += o->path.aepos - o->path.abpos;
           nmem += EXO_SIZE + o->path.tlen;
         }
+  free(perm);
+  return (nmem);
+}
+
+static void align_contigs(uint8 *beg, uint8 *end, int swide, int ctg1, int ctg2,
+                          Contig_Bundle *pair)
+{ Overlap    *ovl   = &(pair->ovl);
+  int         comp  = (ovl->flags != 0);
+  Work_Data  *work  = pair->work;
+  Align_Spec *spec  = pair->spec;
+  Alignment  *align = &(pair->align);
+  Path       *path  = align->path;
+  FILE       *ofile = pair->ofile;
+  FILE       *tfile = pair->tfile;
+
+  uint8 *b, *m, *e;
+  int    alnMin;
+  double alnRate;
+  int64  nhit, nlas, nmem, nliv, ncov;
+  int64  alen, blen, mlen;
+  int64  aoffset, doffset;
+  int    new, aux;
+  int64  ndiag, cdiag;
+  uint8 *_ndiag = (uint8 *) (&ndiag);
+  int    self;
+  int64  ipost, apost;
+  uint8 *_ipost = (uint8 *) (&ipost);
+  uint8 *_apost = (uint8 *) (&apost);
+
+  ctg1 = Perm1[ctg1];
+  ctg2 = Perm2[ctg2];
+
+  if (pair->gdb1->contigs[ctg1].boff < 0 || pair->gdb2->contigs[ctg2].boff < 0)
+    return;
+
+  alnMin  = ALIGN_MIN - 50;
+  alnRate = ALIGN_RATE + .05;
+
+  // Zero int64 slots before partial-byte memcpy fills only their LSBs.
+  // (FastGA.c:3016-3018)
+  ndiag = 0;
+  ipost = 0;
+  apost = 0;
+
+  blen   = pair->gdb2->contigs[ctg2].clen;
+  alen   = pair->gdb1->contigs[ctg1].clen;
+  mlen   = alen+blen;
+
+  nhit = nlas = nmem = nliv = ncov = 0;
+
+  if (SELF && ctg1 == ctg2 && !comp)
+    self = 1;
+  else
+    self = 0;
+
+  doffset = alen - MAXDAG;
+  aoffset = alen - AMXPOS;
+
+  b = e = beg + (DBYTE+2);
+  memcpy(_ndiag,e,DBYTE);
+  cdiag = ndiag;
+  while (ndiag == cdiag && e < end)
+    { e += swide;
+      memcpy(_ndiag,e,DBYTE);
+    }
+  new = 1;
+
+  while (1)
+    { m = e;
+      aux = 0;
+      while (ndiag == cdiag+1 && e < end)
+        { e += swide;
+          memcpy(_ndiag,e,DBYTE);
+          aux = 1;
+        }
+
+      if ((new || aux) && (!Group_Mode || (cdiag >= Group_Lo && cdiag <= Group_Hi)))
+        { int    go, lcp, wch, mix, cov;
+          int64  ahgh, alow, amid, alast;
+          int64  anti, eant;
+          int    dgmin, dgmax, dg;
+          uint8 *s, *t;
+
+          alast = -1;
+          e -= DBYTE;
+          m -= DBYTE;
+
+          s = b-DBYTE;
+          memcpy(_ipost,s,DBYTE);
+          t = m;
+          if (aux) memcpy(_apost,t,DBYTE);
+          else apost = MAX_INT64;
+
+          dgmin = 2*BUCK_WIDTH;
+          dgmax = 0;
+          ahgh = -CHAIN_BREAK;
+          if (apost < ipost) alow = apost;
+          else alow = ipost;
+          cov = 0;
+          go = 1;
+          mix = 0;
+
+          while (go)
+            { if (apost < ipost)
+                { lcp = t[-2];
+                  dg = t[-1] + BUCK_WIDTH;
+                  anti = apost;
+                  t += swide;
+                  if (t >= e) apost = MAX_INT64;
+                  else memcpy(_apost,t,DBYTE);
+                  wch = 0x2;
+                }
+              else
+                { lcp = s[-2];
+                  dg = s[-1];
+                  anti = ipost;
+                  s += swide;
+                  if (s >= m)
+                    { if (s > m) go = 0;
+                      else ipost = MAX_INT64;
+                    }
+                  else memcpy(_ipost,s,DBYTE);
+                  wch = 0x1;
+                }
+              lcp <<= 1;
+
+              if (anti < ahgh + CHAIN_BREAK)
+                { int64 cps;
+                  cps = anti + lcp;
+                  if (cps > ahgh)
+                    { if (anti >= ahgh) cov += lcp;
+                      else cov += cps-ahgh;
+                      ahgh = cps;
+                    }
+                  mix |= wch;
+                  if (dg < dgmin) dgmin = dg;
+                  else if (dg > dgmax) dgmax = dg;
+                }
+              else
+                { if (cov >= CHAIN_MIN && (mix != 1 || new))
+                    { nhit += 1;
+
+                      // Sequences come from the node-shared genome (see Shared_Seq).
+                      if (ctg1 != ovl->aread)
+                        { if (!comp)
+                            align->aseq = Shared_Seq+Shared_Off[ctg1];
+                          else if (Shared_RC != NULL)        // already complemented, shared
+                            align->aseq = Shared_RC+Shared_Off[ctg1];
+                          else                               // private copy, complemented below
+                            { memcpy(pair->abuf-1,Shared_Seq+Shared_Off[ctg1]-1,(size_t) alen+5);
+                              align->aseq = pair->abuf;
+                            }
+                          align->alen = alen;
+                          ovl->aread  = ctg1;
+                          if (comp && Shared_RC == NULL)
+                            Complement_Seq(align->aseq,align->alen);
+                        }
+                      if (ctg2 != ovl->bread)
+                        { align->bseq = Shared_Seq+Shared_Off[ctg2];
+                          align->blen = blen;
+                          ovl->bread  = ctg2;
+                        }
+
+                      dgmin += (cdiag<<BUCK_SHIFT);
+                      dgmax += (cdiag<<BUCK_SHIFT);
+                      if (comp)
+                        { dgmin += doffset;
+                          dgmax += doffset;
+                          alow  += aoffset;
+                          ahgh  += aoffset;
+                        }
+                      else
+                        { dgmin -= BMXPOS;
+                          dgmax -= BMXPOS;
+                        }
+
+                      if (ahgh > alast)
+                        { int rlen;
+                          if (alow < alast) alow = alast;
+                          ahgh -= BUCK_ANTI;
+                          do {
+                            amid = alow + BUCK_ANTI;
+                            if (amid > ahgh)
+                              { amid = ahgh;
+                                if (amid + dgmin < 0)
+                                  { dgmin = -amid;
+                                    if (dgmin > dgmax) break;
+                                  }
+                              }
+                            if (self)
+                              { if (dgmin > 0)
+                                  { if (Local_Alignment(align,work,spec,
+                                                        dgmin,dgmax,amid,dgmin-1,-1)) exit (1); }
+                                else if (dgmax < 0)
+                                  { if (Local_Alignment(align,work,spec,
+                                                        dgmin,dgmax,amid,-1,-(dgmax+1))) exit (1); }
+                                else
+                                  path->abpos = path->aepos = path->bbpos = path->bepos = 0;
+                              }
+                            else
+                              { if (Local_Alignment(align,work,spec,dgmin,dgmax,amid,-1,-1)) exit(1); }
+
+                            rlen = path->aepos - path->abpos;
+                            if (rlen >= alnMin && alnRate*rlen >= path->diffs)
+                              { Compress_TraceTo8(ovl,0);
+                                if (fwrite(ovl,OVL_SIZE,1,tfile) != 1)
+                                  { fprintf(stderr,"%s: Cannot write overlap gather file %s/%s.%d.las\n",
+                                           Prog_Name,SORT_PATH,ALGN_PAIR,pair->tid); exit (1); }
+                                if (fwrite(ovl->path.trace,ovl->path.tlen,1,tfile) != 1)
+                                  { fprintf(stderr,"%s: Cannot write overlap gather file %s/%s.%d.las\n",
+                                           Prog_Name,SORT_PATH,ALGN_PAIR,pair->tid); exit (1); }
+                                nlas += 1;
+                                nmem += path->tlen + OVL_SIZE;
+                              }
+                            if (comp)
+                              eant = mlen-(path->abpos+path->bbpos);
+                            else
+                              eant = path->aepos+path->bepos;
+                            if (eant <= alow) alow = amid;
+                            else alow = eant;
+                          } while (alow < ahgh);
+                          alast = alow;
+                        }
+                    }
+                  if (go)
+                    { cov = lcp;
+                      ahgh = anti + lcp;
+                      mix = wch;
+                      alow = anti;
+                      dgmin = dgmax = dg;
+                    }
+                }
+            }
+          e += DBYTE;
+          m += DBYTE;
+
+          // Reset partial-byte int64s before the next chain reads into them.
+          // (FastGA.c:3384)
+          ipost = apost = 0;
+        }
+
+      if (e >= end) break;
+
+      if (aux)
+        { b = m;
+          cdiag += 1;
+          new = 0;
+        }
+      else
+        { b = e;
+          cdiag = ndiag;
+          while (ndiag == cdiag && e < end)
+            { e += swide;
+              memcpy(_ndiag,e,DBYTE);
+            }
+          new = 1;
+        }
+    }
+
+  if (nlas > 0 && Group_Mode)
+    { // Window group: keep its raw (pre-clean-up) alignments; the giant's
+      // clean-up runs once, over all its groups in band order (stageb_cleanup).
+      if (Group_Raw_Len + nmem > Group_Raw_Cap)
+        { Group_Raw_Cap = 2*(Group_Raw_Len + nmem) + 1024;
+          Group_Raw = realloc(Group_Raw,Group_Raw_Cap);
+          if (Group_Raw == NULL) exit (1);
+        }
       rewind(tfile);
-      free(perm);
+      if (nmem > 0 && fread(Group_Raw+Group_Raw_Len,nmem,1,tfile) != 1)
+        { fprintf(stderr,"\n%s: Cannot read overlap gather file %s/%s.%d.las\n",
+                         Prog_Name,SORT_PATH,ALGN_PAIR,pair->tid); exit (1); }
+      Group_Raw_Len  += nmem;
+      Group_Raw_Nlas += nlas;
+      rewind(tfile);
+      nmem = 0;
+    }
+  else if (nlas > 0)
+    { void *oblock;
+
+      oblock = Malloc(nmem,"Allocating overlap block");
+      if (oblock == NULL) exit (1);
+
+      rewind(tfile);
+      if (fread(oblock,nmem,1,tfile) != 1)
+        { fprintf(stderr,"\n%s: Cannot read overlap gather file %s/%s.%d.las\n",
+                         Prog_Name,SORT_PATH,ALGN_PAIR,pair->tid); exit (1); }
+
+      nmem = cleanup_overlaps(oblock,nlas,ofile,pair->tid,&nliv,&ncov);
+      rewind(tfile);
       free(oblock);
     }
   else
@@ -1054,9 +1070,13 @@ void *search_seeds(void *args)
   pair->tid  = parm->tid;
   pair->gdb1 = gdb1;
   pair->gdb2 = gdb2;
-  pair->align.aseq = New_Contig_Buffer(gdb1);
-  pair->align.bseq = New_Contig_Buffer(gdb2);
-  if (pair->align.bseq == NULL || pair->align.bseq == NULL) exit (1);
+  // Sequences are read from the node-shared genome; only opposite-strand tasks without
+  // the shared reverse complement need a private buffer to complement contig A in.
+  pair->abuf = NULL;
+  if (comp && Shared_RC == NULL)
+    { pair->abuf = New_Contig_Buffer(gdb1);
+      if (pair->abuf == NULL) exit (1);
+    }
   pair->align.path = &(pair->ovl.path);
   if (comp)
     { pair->ovl.flags = COMP_FLAG;
@@ -1097,8 +1117,7 @@ void *search_seeds(void *args)
 
   Free_Align_Spec(pair->spec);
   Free_Work_Data(pair->work);
-  free(pair->align.aseq-1);
-  free(pair->align.bseq-1);
+  if (pair->abuf != NULL) free(pair->abuf-1);
 
   parm->nhits += pair->nhits;
   parm->nlass += pair->nlass;
@@ -1404,204 +1423,191 @@ static int la_merge(TP *parm)
 }
 
 // ============================================================================
-// pair_sort_search
+// Alignment of queue items, one at a time
 // ============================================================================
+//
+// stageb_begin opens the per-rank alignment files as FastGA's pair_sort_search does;
+// stageb_process takes the raw seeds of one item (13-byte records from all ranks,
+// both strands mixed, C marked by bit 7 of the LCP byte) and runs FastGA's
+// reimport -> rmsd_sort -> search_seeds steps on them, once per strand; stageb_end
+// runs la_sort and la_merge. Single-threaded (NTHREADS must be 1). The sort key is
+// the whole record, so the input order of the seeds does not change the sorted
+// array, and alignments of different tasks are independent (the bepos fix), so the
+// alignments written are the same as FastGA's.
 
-void pair_sort_search(GDB *gdb1, GDB *gdb2)
-{ uint8 *sarray;
-  int    swide;
-  int64  nels;
-  RP     rarm[NTHREADS];
-  TP     tarm[NTHREADS];
-  pthread_t threads[NTHREADS];
-  int64    *panel;
-  Range     range[NTHREADS];
-  IOBuffer *unit[2], *nu;
-  int       nused;
-  int       i, p, j, u;
+// State kept from stageb_begin to stageb_end; the buffers only grow, so items after the
+// largest so far allocate nothing.
+static TP     Item_Search;                  // search_seeds' parameters and output files
+static Range  Item_Range[1];
+static int    Item_Sort_Width;              // bytes per record in the sort array
+static int64 *Item_Panel = NULL;            // rmsd_sort panel: bytes per A contig
+static int64 *Item_Contig_Start = NULL;     // reimport: first record of each A contig
+static int64 *Item_Contig_Count = NULL;     // seeds per A contig
+static uint8 *Item_Sort_Array = NULL;
+static uint8 *Item_Strand_Seeds[2] = { NULL, NULL };   // the item's seeds, split by strand
+static int64  Item_Sort_Cap = 0;
+static int64  Item_Strand_Cap[2] = { 0, 0 };
 
+void stageb_begin(GDB *gdb1, GDB *gdb2)
+{ if (NTHREADS != 1)
+    { fprintf(stderr,"%s: item alignment needs NTHREADS == 1\n",Prog_Name); exit (1); }
+  bzero(&Pair_Search_Stats,sizeof(Pair_Search_Stats));
+  Item_Sort_Width = 2*DBYTE + B_CONTIG_STRAND_BYTES + 2;
+  Item_Panel        = Malloc(NCONTS*sizeof(int64),"Item panel");
+  Item_Contig_Start = Malloc(NCONTS*sizeof(int64),"Item buckets");
+  Item_Contig_Count = Malloc(NCONTS*sizeof(int64),"Item counts");
+  if (Item_Panel == NULL || Item_Contig_Start == NULL || Item_Contig_Count == NULL) exit (1);
+
+  bzero(&Item_Search,sizeof(Item_Search));
+  Item_Search.tid   = 0;
+  Item_Search.swide = Item_Sort_Width;
+  Item_Search.panel = Item_Panel;
+  Item_Search.range = Item_Range;
+  Item_Search.gdb1  = *gdb1;
+  Item_Search.gdb2  = *gdb2;
+  Item_Search.ofile = fopen(Catenate(SORT_PATH,"/",ALGN_UNIQ,Numbered_Suffix(".",0,".las")),"w+");
+  if (Item_Search.ofile == NULL)
+    { fprintf(stderr,"%s: Cannot open %s/%s.0.las for writing\n",Prog_Name,SORT_PATH,ALGN_UNIQ);
+      exit (1);
+    }
+  unlink(Catenate(SORT_PATH,"/",ALGN_UNIQ,Numbered_Suffix(".",0,".las")));
+  Item_Search.tfile = fopen(Catenate(SORT_PATH,"/",ALGN_PAIR,Numbered_Suffix(".",0,".las")),"w+");
+  if (Item_Search.tfile == NULL)
+    { fprintf(stderr,"%s: Cannot open %s/%s.0.las for reading & writing\n",
+                     Prog_Name,SORT_PATH,ALGN_PAIR);
+      exit (1);
+    }
+  unlink(Catenate(SORT_PATH,"/",ALGN_PAIR,Numbered_Suffix(".",0,".las")));
+}
+
+void stageb_process(uint8 *seeds, int64 len)
+{ const int seed_bytes = 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES;
+  int64 strand_len[2], nseeds, i, j, start;
+  int   strand, nused;
   double t0;
 
-  bzero(&Pair_Search_Stats,sizeof(Pair_Search_Stats));
-
-  if (VERBOSE)
-    { fprintf(stderr,"\n  Starting seed sort and alignment search, %d parts\n",2*NPARTS);
-      fflush(stderr);
-    }
-
-  unit[0] = N_Units;
-  unit[1] = C_Units;
-
-  { int64 cum, nelmax;
-    nelmax = 0;
-    for (u = 0; u < 2; u++)
-      { cum = 0;
-        nu = unit[u];
-        for (j = 0; j < NCONTS; j++)
-          { for (i = 0; i < NTHREADS; i++)
-              { cum += nu[i].buck[j];
-                nu[i].buck[j] = cum;
-              }
-            if (j+1 == NCONTS || Select[j] != Select[j+1])
-              { if (cum > nelmax) nelmax = cum;
-                cum = 0;
-              }
-          }
-        for (j = NCONTS-1; j >= 0; j--)
-          { for (i = NTHREADS-1; i >= 1; i--)
-              nu[i].buck[j] = nu[i-1].buck[j];
-            if (j == 0 || Select[j] != Select[j-1])
-              nu[0].buck[j] = 0;
-            else
-              nu[0].buck[j] = nu[NTHREADS-1].buck[j-1];
-          }
-      }
-
-    swide  = 2*DBYTE + B_CONTIG_STRAND_BYTES + 2;
-    sarray = Malloc((nelmax+1)*swide,"Sort Array");
-    Pair_Search_Stats.sarray_bytes = (nelmax+1)*swide;
-    panel  = Malloc(NCONTS*sizeof(int64),"Bucket Array");
-    if (sarray == NULL || panel == NULL) exit (1);
-  }
-
-  for (p = 0; p < NTHREADS; p++)
-    { rarm[p].swide  = swide;
-      rarm[p].sarr   = sarray;
-
-      tarm[p].tid    = p;
-      tarm[p].swide  = swide;
-      tarm[p].sarr   = sarray;
-      tarm[p].panel  = panel;
-      tarm[p].range  = range+p;
-      tarm[p].gdb1   = *gdb1;
-      tarm[p].gdb2   = *gdb2;
-      if (p > 0)
-        { if (gdb1->seqstate == EXTERNAL)
-            { tarm[p].gdb1.seqs = fopen(gdb1->seqpath,"r");
-              if (tarm[p].gdb1.seqs == NULL)
-                { fprintf(stderr,"%s: Cannot open another copy of GDB\n",Prog_Name); exit (1); }
+  t0 = pss_now();
+  // split by strand, clearing the strand marker (bit 7 of the LCP byte)
+  for (strand = 0; strand < 2; strand++)
+    { if (Item_Strand_Cap[strand] < len)
+        { Item_Strand_Seeds[strand] = realloc(Item_Strand_Seeds[strand],len > 0 ? len : 1);
+          if (Item_Strand_Seeds[strand] == NULL)
+            { fprintf(stderr,"%s: item alignment: out of memory (%lld bytes)\n",Prog_Name,(long long) len);
+              exit (1);
             }
-          if (gdb2->seqstate == EXTERNAL)
-            { tarm[p].gdb2.seqs = fopen(gdb2->seqpath,"r");
-              if (tarm[p].gdb2.seqs == NULL)
-                { fprintf(stderr,"%s: Cannot open another copy of GDB\n",Prog_Name); exit (1); }
-            }
+          Item_Strand_Cap[strand] = len;
         }
-      tarm[p].nhits = 0;
-      tarm[p].nlass = 0;
-      tarm[p].nlive = 0;
-      tarm[p].nlcov = 0;
-      tarm[p].nmemo = 0;
-      tarm[p].ofile = fopen(Catenate(SORT_PATH,"/",ALGN_UNIQ,Numbered_Suffix(".",p,".las")),"w+");
-      if (tarm[p].ofile == NULL)
-        { fprintf(stderr,"%s: Cannot open %s/%s.%d.las for writing\n",
-                         Prog_Name,SORT_PATH,ALGN_UNIQ,p); exit (1); }
-      unlink(Catenate(SORT_PATH,"/",ALGN_UNIQ,Numbered_Suffix(".",p,".las")));
-      tarm[p].tfile = fopen(Catenate(SORT_PATH,"/",ALGN_PAIR,Numbered_Suffix(".",p,".las")),"w+");
-      if (tarm[p].tfile == NULL)
-        { fprintf(stderr,"%s: Cannot open %s/%s.%d.las for reading & writing\n",
-                         Prog_Name,SORT_PATH,ALGN_PAIR,p); exit (1); }
-      unlink(Catenate(SORT_PATH,"/",ALGN_PAIR,Numbered_Suffix(".",p,".las")));
+      strand_len[strand] = 0;
     }
+  for (i = 0; i + seed_bytes <= len; i += seed_bytes)
+    { strand = (seeds[i] & 0x80) ? 1 : 0;
+      uint8 *d = Item_Strand_Seeds[strand] + strand_len[strand];
+      memcpy(d,seeds+i,seed_bytes);
+      d[0] &= 0x7f;
+      strand_len[strand] += seed_bytes;
+    }
+  Pair_Search_Stats.reimport_s[0] += pss_now()-t0;
 
-  for (u = 0; u < 2; u++)
-   for (i = 0; i < NPARTS; i++)
-    { nu = unit[u] + i*NTHREADS;
-      if (VERBOSE)
-        { fprintf(stderr,"\r    Loading seeds for part %d  ",u*NPARTS+i+1);
-          fflush(stderr);
-        }
+  for (strand = 0; strand < 2; strand++)
+    { nseeds = strand_len[strand] / seed_bytes;
+      if (nseeds == 0) continue;
+
       t0 = pss_now();
-      for (p = 0; p < NTHREADS; p++)
-        { rarm[p].seed_data = (u == 0) ? Recv_N_Data : Recv_C_Data;
-          rarm[p].seed_len  = (u == 0) ? Recv_N_Len  : Recv_C_Len;
-          rarm[p].buck = nu[p].buck;
-          rarm[p].comp = u;
+      bzero(Item_Contig_Count,NCONTS*sizeof(int64));
+      for (i = 0; i < strand_len[strand]; i += seed_bytes)     // seeds per A contig
+        { int64 icont = 0;
+          memcpy(&icont,Item_Strand_Seeds[strand]+i+1+A_POSITION_BYTES,A_CONTIG_STRAND_BYTES);
+          icont &= ((int64) 1 << (8 * A_CONTIG_STRAND_BYTES - 1)) - 1;
+          Item_Contig_Count[icont] += 1;
         }
-      for (p = 1; p < NTHREADS; p++)
-        pthread_create(threads+p,NULL,reimport_thread,rarm+p);
-      reimport_thread(rarm);
-      for (p = 1; p < NTHREADS; p++)
-        pthread_join(threads[p],NULL);
-      Pair_Search_Stats.reimport_s[u] += pss_now()-t0;
-
-      // Free the received buffer now that seeds are in the sort array.
-      if (u == 0) { free(Recv_N_Data); Recv_N_Data = NULL; Recv_N_Len = 0; }
-      else        { free(Recv_C_Data); Recv_C_Data = NULL; Recv_C_Len = 0; }
-      t0 = pss_now();
-
-      { int64 prev, next;
-        bzero(panel,sizeof(int64)*NCONTS);
-        prev = 0; next = 0;
-        for (j = IDBsplit[i]; j < IDBsplit[i+1]; j++)
-          { next = nu[NTHREADS-1].buck[j];
-            panel[j] = (next - prev)*swide;
-            prev = next;
-          }
-        nels = next;
-        if (VERBOSE)
-          { fprintf(stderr,"\r    Sorting seeds for part %d  ",u*NPARTS+i+1);
-            fflush(stderr);
-          }
-        nused = rmsd_sort(sarray,nels,swide,swide,NCONTS,panel,NTHREADS,range);
-        Pair_Search_Stats.nels[u] += nels;
+      start = 0;
+      for (j = 0; j < NCONTS; j++)
+        { Item_Contig_Start[j] = start;
+          start += Item_Contig_Count[j];
+        }
+      if (Item_Sort_Cap < (nseeds+1)*Item_Sort_Width)
+        { free(Item_Sort_Array);
+          Item_Sort_Cap = (nseeds+1)*Item_Sort_Width;
+          Item_Sort_Array = Malloc(Item_Sort_Cap,"Item sort array");
+          if (Item_Sort_Array == NULL) exit (1);
+          if (Item_Sort_Cap > Pair_Search_Stats.sarray_bytes)
+            Pair_Search_Stats.sarray_bytes = Item_Sort_Cap;
+        }
+      { RP rp;
+        rp.seed_data = Item_Strand_Seeds[strand];
+        rp.seed_len  = strand_len[strand];
+        rp.swide     = Item_Sort_Width;
+        rp.comp      = strand;
+        rp.buck      = Item_Contig_Start;
+        rp.sarr      = Item_Sort_Array;
+        reimport_thread(&rp);
       }
-      Pair_Search_Stats.sort_s[u] += pss_now()-t0;
-      if (VERBOSE)
-        { fprintf(stderr,"\r    Searching seeds for part %d",u*NPARTS+i+1);
-          fflush(stderr);
-        }
+      Pair_Search_Stats.reimport_s[strand] += pss_now()-t0;
+
       t0 = pss_now();
-      for (p = 0; p < nused; p++) tarm[p].comp = u;
-      for (p = 1; p < nused; p++)
-        pthread_create(threads+p,NULL,search_seeds,tarm+p);
-      search_seeds(tarm);
-      for (p = 1; p < nused; p++)
-        pthread_join(threads[p],NULL);
-      Pair_Search_Stats.search_s[u] += pss_now()-t0;
-    }
+      for (j = 0; j < NCONTS; j++)
+        Item_Panel[j] = Item_Contig_Count[j]*Item_Sort_Width;
+      nused = rmsd_sort(Item_Sort_Array,nseeds,Item_Sort_Width,Item_Sort_Width,
+                        NCONTS,Item_Panel,1,Item_Range);
+      Pair_Search_Stats.nels[strand] += nseeds;
+      Pair_Search_Stats.sort_s[strand] += pss_now()-t0;
 
-  free(panel);
-  free(sarray);
-  for (p = 0; p < NTHREADS; p++) fclose(tarm[p].tfile);
-  for (p = 1; p < NTHREADS; p++)
-    { if (gdb2->seqstate == EXTERNAL) fclose(tarm[p].gdb2.seqs);
-      if (gdb1->seqstate == EXTERNAL) fclose(tarm[p].gdb1.seqs);
-    }
-
-  if (VERBOSE)
-    { int64 nhit, nlas, nliv, ncov;
-      fprintf(stderr,"\r    Done                        \n");
-      nhit = nlas = nliv = ncov = 0;
-      for (p = 0; p < NTHREADS; p++)
-        { nhit += tarm[p].nhits;
-          nlas += tarm[p].nlass;
-          nliv += tarm[p].nlive;
-          ncov += tarm[p].nlcov;
+      t0 = pss_now();
+      if (nused > 0)
+        { Item_Search.comp = strand;
+          Item_Search.sarr = Item_Sort_Array;
+          search_seeds(&Item_Search);
         }
-      if (nliv == 0)
-        fprintf(stderr,"\n  Total hits over %dbp = %lld, %lld aln's, 0 %s\n",
-                       CHAIN_MIN/2,nhit,nlas,"non-redundant aln's of ave len 0");
-      else
-        fprintf(stderr,"\n  Total hits over %dbp = %lld, %lld aln's, %lld %s %lld\n",
-                       CHAIN_MIN/2,nhit,nlas,nliv,"non-redundant aln's of ave len",ncov/nliv);
-      fflush(stderr);
+      Pair_Search_Stats.search_s[strand] += pss_now()-t0;
     }
+}
 
-  if (VERBOSE)
-    { fprintf(stderr,"\n  Sorting and merging alignments\n");
-      fflush(stderr);
-    }
+void stageb_end(void)
+{ double t0;
+
+  fclose(Item_Search.tfile);
+  free(Item_Sort_Array);    Item_Sort_Array = NULL;   Item_Sort_Cap = 0;
+  free(Item_Strand_Seeds[0]); free(Item_Strand_Seeds[1]); Item_Strand_Seeds[0] = Item_Strand_Seeds[1] = NULL; Item_Strand_Cap[0] = Item_Strand_Cap[1] = 0;
+  free(Item_Panel);   free(Item_Contig_Start);    free(Item_Contig_Count);
 
   t0 = pss_now();
-  for (p = 1; p < NTHREADS; p++)
-    pthread_create(threads+p,NULL,la_sort,tarm+p);
-  la_sort(tarm);
-  for (p = 1; p < NTHREADS; p++)
-    pthread_join(threads[p],NULL);
+  la_sort(&Item_Search);
   Pair_Search_Stats.la_sort_s = pss_now()-t0;
-
   t0 = pss_now();
-  if (la_merge(tarm)) exit (1);
+  if (la_merge(&Item_Search)) exit (1);
   Pair_Search_Stats.la_merge_s = pss_now()-t0;
+}
+
+// Band (diagonal >> BUCK_SHIFT) of a stored seed, computed exactly as
+// reimport_thread does. The strand comes from bit 7 of the LCP byte.
+int64 stageb_seed_band(const uint8 *seed)
+{ int64 ipost = 0, jpost = 0, diag;
+  int   comp  = (seed[0] & 0x80) != 0;
+
+  memcpy(&ipost,seed+1,A_POSITION_BYTES);
+  memcpy(&jpost,seed+1+A_POSITION_BYTES+A_CONTIG_STRAND_BYTES,B_POSITION_BYTES);
+  if (comp)
+    diag = MAXDAG - (ipost + jpost);
+  else
+    diag = BMXPOS + (ipost - jpost);
+  return (diag >> BUCK_SHIFT);
+}
+
+// Clean-up (step 6) of one giant: raw alignments of all its window groups, joined in
+// band order, written to this rank's alignment file. Call between stageb_begin and
+// stageb_end.
+void stageb_cleanup(uint8 *raw, int64 len, int64 nlas)
+{ int64 nliv = 0, ncov = 0, nmem;
+  void *oblock;
+
+  if (nlas <= 0) return;
+  oblock = Malloc(len,"Allocating overlap block");
+  if (oblock == NULL) exit (1);
+  memcpy(oblock,raw,len);
+  nmem = cleanup_overlaps(oblock,nlas,Item_Search.ofile,0,&nliv,&ncov);
+  free(oblock);
+  Item_Search.nlass += nlas;
+  Item_Search.nlive += nliv;
+  Item_Search.nlcov += ncov;
+  Item_Search.nmemo += nmem;
 }

@@ -117,46 +117,57 @@ void bucket_local_counts(const RecordBuffer *local, int64_t *local_counts)
     }
 }
 
-void compute_destination_map(const int64_t *global_counts, int world_size,
-                             int *ksplit, int *select)
+// Cut nunits consecutive units (record counts counts[]) into world_size runs at the
+// cumulative targets k * total / world_size; a unit that crosses a target goes to the
+// side it is mostly on. Mirror of FastGA's distribute() lines 678-697 with
+// NPARTS = world_size. unit_rank[u] = rank of unit u (non-decreasing); ksplit (optional)
+// = first unit of each rank. Returns the number of split points made (ranks from there
+// on are empty).
+static int split_cumulative(const int64_t *counts, int64_t nunits, int world_size,
+                            int *ksplit, int *unit_rank)
 {
-    // Mirror of FastGA's distribute() lines 678-697 with NPARTS = world_size.
-    int64_t cum[NUM_BUCK];
-    cum[0] = global_counts[0];
-    for (int i = 1; i < NUM_BUCK; i++)
-        cum[i] = cum[i-1] + global_counts[i];
+    int64_t total = 0;
+    for (int64_t i = 0; i < nunits; i++)
+        total += counts[i];
 
-    int64_t total = cum[NUM_BUCK - 1];
-
-    ksplit[0] = 0;
+    if (ksplit) ksplit[0] = 0;
     int n = 1;
-    int64_t t = total / world_size;
+    int64_t target = total / world_size;
+    int64_t cum = 0;
 
-    for (int i = 0; i < NUM_BUCK; i++)
+    for (int64_t i = 0; i < nunits; i++)
     {
-        if (cum[i] >= t)
+        int64_t cum_before = cum;
+        cum += counts[i];
+        if (cum >= target)
         {
-            int64_t prev = (i > 0) ? cum[i-1] : 0;
-            if (cum[i] - t > t - prev)
+            if (cum - target > target - cum_before)
             {
-                select[i]   = n;
-                ksplit[n]   = i;
+                unit_rank[i] = n;
+                if (ksplit) ksplit[n] = (int) i;
             }
             else
             {
-                select[i]   = n - 1;
-                ksplit[n]   = i + 1;
+                unit_rank[i] = n - 1;
+                if (ksplit) ksplit[n] = (int) (i + 1);
             }
             n += 1;
             // Guard: don't overshoot the array if rounding produces too many splits.
             if (n > world_size) n = world_size;
-            t = ((int64_t) n * total) / world_size;
+            target = ((int64_t) n * total) / world_size;
         }
         else
         {
-            select[i] = n - 1;
+            unit_rank[i] = n - 1;
         }
     }
+    return n;
+}
+
+void compute_destination_map(const int64_t *global_counts, int world_size,
+                             int *ksplit, int *select)
+{
+    int n = split_cumulative(global_counts, NUM_BUCK, world_size, ksplit, select);
     ksplit[world_size] = NUM_BUCK;
 
     // Defensive: if rounding/empty buckets produced fewer splits than world_size,
@@ -167,12 +178,178 @@ void compute_destination_map(const int64_t *global_counts, int world_size,
 }
 
 
+// Owner map (used by run_stage2): see dsort.h.
+void build_owner_map(const RecordBuffer *local, int world_size, MPI_Comm comm,
+                     OwnerMap *m)
+{
+    int rsize = local->sizing.record_size;
+    memset(m, 0, sizeof(*m));
+
+    // 1. records per 8-base bin, summed over ranks
+    int64_t *my_bin_counts = calloc(OWNER_BINS, sizeof(int64_t));
+    int64_t *bin_counts = malloc(OWNER_BINS * sizeof(int64_t));
+    m->bin = malloc(OWNER_BINS * sizeof(int32_t));
+    if (my_bin_counts == NULL || bin_counts == NULL || m->bin == NULL)
+    {
+        fprintf(stderr, "build_owner_map: out of memory\n");
+        MPI_Abort(comm, 1);
+    }
+    for (int64_t i = 0; i < local->count; i++)
+        my_bin_counts[owner_bin(local->data + i * rsize + KMER_OFFSET)] += 1;
+    MPI_Allreduce(my_bin_counts, bin_counts, OWNER_BINS, MPI_INT64_T, MPI_SUM, comm);
+
+    int64_t total = 0;
+    for (int b = 0; b < OWNER_BINS; b++)
+        total += bin_counts[b];
+    int64_t fair = total / world_size;
+    int64_t refine_above = fair / OWNER_REFINE_DIV;
+    if (refine_above < 1) refine_above = 1;
+
+    // 2. bins above fair / OWNER_REFINE_DIV are refined to 12 bases (256 sub-units)
+    int nrefined = 0;
+    for (int b = 0; b < OWNER_BINS; b++)
+        m->bin[b] = bin_counts[b] > refine_above ? -(++nrefined) : 0;
+    m->nrefined = nrefined;
+    int64_t *sub_counts = NULL;
+    if (nrefined > 0)
+    {
+        int64_t *my_sub_counts = calloc((size_t) nrefined * 256, sizeof(int64_t));
+        sub_counts = malloc((size_t) nrefined * 256 * sizeof(int64_t));
+        if (my_sub_counts == NULL || sub_counts == NULL)
+        {
+            fprintf(stderr, "build_owner_map: out of memory (%d refined bins)\n", nrefined);
+            MPI_Abort(comm, 1);
+        }
+        for (int64_t i = 0; i < local->count; i++)
+        {
+            const uint8_t *k = local->data + i * rsize + KMER_OFFSET;
+            int32_t v = m->bin[owner_bin(k)];
+            if (v < 0)
+                my_sub_counts[(size_t) (-v - 1) * 256 + k[2]] += 1;
+        }
+        MPI_Allreduce(my_sub_counts, sub_counts, nrefined * 256, MPI_INT64_T, MPI_SUM, comm);
+        free(my_sub_counts);
+    }
+
+    // 3. units in k-mer order: a whole bin, or the 256 sub-units of a refined bin
+    int64_t nunits = (int64_t) OWNER_BINS - nrefined + (int64_t) nrefined * 256;
+    int64_t *unit_counts = malloc(nunits * sizeof(int64_t));
+    int     *unit_rank = malloc(nunits * sizeof(int));
+    if (unit_counts == NULL || unit_rank == NULL)
+    {
+        fprintf(stderr, "build_owner_map: out of memory (%lld units)\n", (long long) nunits);
+        MPI_Abort(comm, 1);
+    }
+    int64_t u = 0;
+    for (int b = 0; b < OWNER_BINS; b++)
+    {
+        if (m->bin[b] < 0)
+        {
+            memcpy(unit_counts + u, sub_counts + (size_t) (-m->bin[b] - 1) * 256, 256 * sizeof(int64_t));
+            u += 256;
+        }
+        else
+            unit_counts[u++] = bin_counts[b];
+    }
+    split_cumulative(unit_counts, nunits, world_size, NULL, unit_rank);
+
+    // 4. lookup tables: bin -> rank, or refined bin -> its 256 ranks
+    m->sub = malloc(((size_t) nrefined * 256 + 1) * sizeof(int32_t));
+    m->rank_records = calloc(world_size, sizeof(int64_t));
+    if (m->sub == NULL || m->rank_records == NULL)
+    {
+        fprintf(stderr, "build_owner_map: out of memory\n");
+        MPI_Abort(comm, 1);
+    }
+    u = 0;
+    for (int b = 0; b < OWNER_BINS; b++)
+    {
+        if (m->bin[b] < 0)
+        {
+            int32_t *s = m->sub + (size_t) (-m->bin[b] - 1) * 256;
+            for (int j = 0; j < 256; j++, u++)
+                s[j] = unit_rank[u];
+        }
+        else
+        {
+            m->bin[b] = unit_rank[u];
+            u++;
+        }
+    }
+    int64_t largest = 0;
+    for (u = 0; u < nunits; u++)
+    {
+        m->rank_records[unit_rank[u]] += unit_counts[u];
+        if (unit_counts[u] > largest) largest = unit_counts[u];
+    }
+    m->nunits       = nunits;
+    m->largest_unit = largest;
+    m->total        = total;
+    free(unit_counts); free(unit_rank); free(sub_counts); free(bin_counts); free(my_bin_counts);
+}
+
+void owner_map_free(OwnerMap *m)
+{
+    free(m->bin); free(m->sub); free(m->rank_records);
+    memset(m, 0, sizeof(*m));
+}
+
+// One [split] line: how even the k-mer ranges are.
+static void print_owner_map(const OwnerMap *m, int world_size)
+{
+    int64_t most = 0;
+    int empty = 0;
+    for (int r = 0; r < world_size; r++)
+    {
+        if (m->rank_records[r] > most) most = m->rank_records[r];
+        if (m->rank_records[r] == 0) empty++;
+    }
+    double fair = (double) m->total / world_size;
+    fprintf(stderr, "[split] owner map: %d 8-base bins, %d refined to 12 bases, %lld units; "
+                    "largest unit %lld records (%.3f x fair); records per rank max %lld "
+                    "(%.2f x fair %.0f), empty ranks %d\n",
+            OWNER_BINS, m->nrefined, (long long) m->nunits,
+            (long long) m->largest_unit, fair > 0 ? m->largest_unit / fair : 0.0,
+            (long long) most, fair > 0 ? most / fair : 0.0, fair, empty);
+}
+
+
 // Stage 2 — send-side organization (per-rank lists, then concat).
+
+// Destination of one record, either through the old bucket table (select) or the
+// owner map; run_stage2 uses the owner map, the bucket path is kept for the unit tests.
+typedef struct { const int *select; const OwnerMap *map; } DestCtx;
+
+static inline int dest_of(const DestCtx *c, const uint8_t *kmer)
+{
+    return c->map ? owner_of(c->map, kmer) : c->select[record_bucket(kmer)];
+}
+
+static void organize_by(const RecordBuffer *local, const DestCtx *ctx, int world_size,
+                        uint8_t **send_buf_out,
+                        int64_t *send_counts_out, int64_t *send_displs_out);
 
 void organize_send_buffer(const RecordBuffer *local, const int *select,
                           int world_size,
                           uint8_t **send_buf_out,
                           int64_t *send_counts_out, int64_t *send_displs_out)
+{
+    DestCtx c = { select, NULL };
+    organize_by(local, &c, world_size, send_buf_out, send_counts_out, send_displs_out);
+}
+
+void organize_send_buffer_owner(const RecordBuffer *local, const OwnerMap *map,
+                                int world_size,
+                                uint8_t **send_buf_out,
+                                int64_t *send_counts_out, int64_t *send_displs_out)
+{
+    DestCtx c = { NULL, map };
+    organize_by(local, &c, world_size, send_buf_out, send_counts_out, send_displs_out);
+}
+
+static void organize_by(const RecordBuffer *local, const DestCtx *ctx, int world_size,
+                        uint8_t **send_buf_out,
+                        int64_t *send_counts_out, int64_t *send_displs_out)
 {
     int rsize = local->sizing.record_size;
 
@@ -183,7 +360,7 @@ void organize_send_buffer(const RecordBuffer *local, const int *select,
     for (int64_t i = 0; i < local->count; i++)
     {
         const uint8_t *kmer = local->data + i * rsize + KMER_OFFSET;
-        int dest = select[record_bucket(kmer)];
+        int dest = dest_of(ctx, kmer);
         per_rank_records[dest] += 1;
     }
 
@@ -215,7 +392,7 @@ void organize_send_buffer(const RecordBuffer *local, const int *select,
     for (int64_t i = 0; i < local->count; i++)
     {
         const uint8_t *src = local->data + i * rsize;
-        int dest = select[record_bucket(src + KMER_OFFSET)];
+        int dest = dest_of(ctx, src + KMER_OFFSET);
         memcpy(send_buf + cursor[dest], src, rsize);
         cursor[dest] += rsize;
     }
@@ -377,22 +554,12 @@ void run_stage2(const RecordBuffer *local, RecordBuffer *recv, MPI_Comm comm)
     memset(tm, 0, sizeof(*tm));
     double t0 = MPI_Wtime(), t1;
 
-    int64_t local_counts[NUM_BUCK];
-    bucket_local_counts(local, local_counts);
-
-    int64_t global_counts[NUM_BUCK];
-    MPI_Allreduce(local_counts, global_counts, NUM_BUCK,
-                  MPI_LONG_LONG, MPI_SUM, comm);
-
-    // Splitter computed identically on every rank (deterministic given identical input).
-    int *ksplit = (int *) malloc((world_size + 1) * sizeof(int));
-    int *select = (int *) malloc(NUM_BUCK * sizeof(int));
-    if (ksplit == NULL || select == NULL)
-    {
-        fprintf(stderr, "run_stage2: out of memory for splitter arrays\n");
-        MPI_Abort(comm, 1);
-    }
-    compute_destination_map(global_counts, world_size, ksplit, select);
+    // Owner map from the global histogram, computed identically on every rank
+    // (deterministic given identical input).
+    OwnerMap omap;
+    build_owner_map(local, world_size, comm, &omap);
+    if (my_rank == 0)
+        print_owner_map(&omap, world_size);
     t1 = MPI_Wtime(); tm->hist_s = t1 - t0; t0 = t1;
 
     int64_t *send_counts = (int64_t *) malloc(world_size * sizeof(int64_t));
@@ -405,8 +572,8 @@ void run_stage2(const RecordBuffer *local, RecordBuffer *recv, MPI_Comm comm)
     }
 
     uint8_t *send_buf = NULL;
-    organize_send_buffer(local, select, world_size,
-                         &send_buf, send_counts, send_displs);
+    organize_send_buffer_owner(local, &omap, world_size,
+                               &send_buf, send_counts, send_displs);
     t1 = MPI_Wtime(); tm->pack_s = t1 - t0; t0 = t1;
 
     // int64 sizes: per-rank totals may exceed INT_MAX (large datasets).
@@ -442,8 +609,7 @@ void run_stage2(const RecordBuffer *local, RecordBuffer *recv, MPI_Comm comm)
     free(send_counts);
     free(send_displs);
     free(recv_counts);
-    free(ksplit);
-    free(select);
+    owner_map_free(&omap);
     t1 = MPI_Wtime(); tm->exchange_s = t1 - t0; t0 = t1;
 
     const char *shuffle_env = getenv("PGA_PRESORT_SHUFFLE");

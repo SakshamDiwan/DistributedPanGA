@@ -45,6 +45,53 @@ void bucket_local_counts(const RecordBuffer *local, int64_t *local_counts);
 void compute_destination_map(const int64_t *global_counts, int world_size,
                              int *ksplit, int *select);
 
+// Owner map: which rank owns which k-mers (what run_stage2 uses).
+//
+// Whole 5-base buckets put about two buckets on each rank at 512 ranks, so one
+// heavy bucket made one rank hold several fair shares (human -f 100: 4.5x). The
+// owner map cuts finer: 8-base bins, and bins holding more than fair / 8 records
+// refined to their 256 12-base sub-units; the units, in k-mer order, are cut at
+// the cumulative targets as before (split_cumulative). A 12-base prefix is never
+// split across ranks: the merge works on 12-base prefix groups (kmer_adapter's
+// 3-byte prefix), so the seeds made are the same for any such cut. Ranks own
+// consecutive k-mer ranges, as the boundary check and seam fixup need.
+// NUM_BUCK is unchanged; the bucket functions above remain for the unit tests.
+#define OWNER_BINS        65536      // 8-base bins: first 2 k-mer bytes
+#define OWNER_REFINE_DIV  8          // refine bins above fair / 8
+
+typedef struct {
+    int32_t *bin;           // [OWNER_BINS] rank, or -(h+1) = refined bin number h
+    int32_t *sub;           // [nrefined * 256] rank of each 12-base sub-unit
+    int      nrefined;      // refined bins
+    int64_t  nunits;        // units cut (whole bins + 256 per refined bin)
+    int64_t  largest_unit;  // records in the largest unit (cannot be split)
+    int64_t  total;         // records over all ranks
+    int64_t *rank_records;  // [world_size] records each rank will own
+} OwnerMap;
+
+static inline int owner_bin(const uint8_t *kmer)
+{
+    return ((int) kmer[0] << 8) | (int) kmer[1];
+}
+
+static inline int owner_of(const OwnerMap *m, const uint8_t *kmer)
+{
+    int32_t v = m->bin[owner_bin(kmer)];
+    return v >= 0 ? v : m->sub[(size_t) (-v - 1) * 256 + kmer[2]];
+}
+
+// Collective over comm (two Allreduces: 65,536 counts, then 256 per refined bin).
+// Identical on every rank.
+void build_owner_map(const RecordBuffer *local, int world_size, MPI_Comm comm,
+                     OwnerMap *m);
+void owner_map_free(OwnerMap *m);
+
+// organize_send_buffer with the owner map instead of the bucket table.
+void organize_send_buffer_owner(const RecordBuffer *local, const OwnerMap *map,
+                                int world_size,
+                                uint8_t **send_buf_out,
+                                int64_t *send_counts_out, int64_t *send_displs_out);
+
 // Reorganize `local` into a contiguous send buffer ordered by destination rank.
 // Out-of-place per-rank lists, then concat.
 //
@@ -84,7 +131,7 @@ void run_stage2(const RecordBuffer *local, RecordBuffer *recv, MPI_Comm comm);
 // Per-rank phase times of the most recent run_stage2 call (O1-0
 // instrumentation; MPI_Wtime seconds, not reduced across ranks).
 typedef struct {
-    double hist_s;        // bucket_local_counts + Allreduce + destination map
+    double hist_s;        // build_owner_map (histograms + Allreduces + owner map)
     double pack_s;        // organize_send_buffer
     double exchange_s;    // Alltoall of counts + recv alloc + exchange
     int64_t exchange_rounds;   // 1 = single Alltoallv; >1 = chunked rounds

@@ -352,17 +352,18 @@ static void mode_allempty(void)
 // predecessor (src/dsort.c).
 //
 // BUILDING A FIXTURE THAT FORCES AN EMPTY MIDDLE RANK.  Ownership is decided
-// by bucket, and a bucket is the first 5 bases: (kmer[0] << 2) | (kmer[1] >> 6).
-// Give every record kmer[0] = 0xC0 and put mass in only two buckets:
+// by the owner map (dsort.h): k-mer ranges cut at 8-base bins, heavy bins at
+// 12 bases, never inside a 12-base prefix.  Give every record kmer[0] = 0xC0,
+// kmer[2] = 0x10, and put the mass in two 12-base prefixes:
 //
-//     kmer[1] >> 6 == 0  ->  bucket 0xC0*4 + 0 = 768
-//     kmer[1] >> 6 == 2  ->  bucket 0xC0*4 + 2 = 770
+//     kmer[1] == 0x00  ->  4 records sharing one 12-base prefix (group A)
+//     kmer[1] == 0x80  ->  4 records sharing another            (group B)
 //
-// leaving bucket 769 with nothing in it.  With 4 ranks and equal counts,
-// compute_destination_map assigns 768 -> rank 0, 769 -> rank 1, 770 -> rank 2.
-// Rank 1 therefore owns only the empty bucket: an empty rank between two
-// populated ones.  (test_dsort.c S-08 asserts that same ownership as a pure
-// function, so the fixture is verified independently of MPI.)
+// Neither group can be cut, so with 4 ranks and 8 records the first cut
+// target (2) falls inside group A and the second (4) right after it: rank 0
+// owns A, rank 1 only empty k-mer ranges, rank 2 owns B.  An empty rank
+// between two populated ones.  (Precondition 1 below checks that ownership
+// with build_owner_map before relying on it.)
 //
 // WHY THE WRONG ANSWER AND THE RIGHT ANSWER DIFFER HERE.  Both groups share
 // kmer[0] = 0xC0, i.e. their first four bases are identical, and they diverge
@@ -396,28 +397,34 @@ static void mode_seam(void)
         uint8_t k[KBYTES];
         memset(k, 0, KBYTES);
         k[0] = 0xC0;
-        k[1] = (uint8_t) ((RANK == 0 ? 0x00 : 0x80) | i);   // bucket 768 or 770
-        k[2] = (uint8_t) (0x10 + i);                         // distinct within bucket
+        k[1] = (uint8_t) (RANK == 0 ? 0x00 : 0x80);         // group A or B
+        k[2] = 0x10;                                         // same 12-base prefix
+        k[3] = (uint8_t) (0x10 + i);                         // distinct within the group
         k[9] = (uint8_t) i;
         rb_set(&local, i, k, 100 + i, RANK, 0, 0);
+    }
+
+    // Precondition 1: ownership is what the fixture assumes (collective).
+    {
+        OwnerMap om;
+        uint8_t a[KBYTES], b[KBYTES], gap[KBYTES];
+        memset(a, 0, KBYTES); memset(b, 0, KBYTES); memset(gap, 0, KBYTES);
+        a[0] = b[0] = gap[0] = 0xC0;
+        // gap: the (empty) 12-base unit right after A; the cut at target 4 lands there
+        a[1] = 0x00; b[1] = 0x80; gap[1] = 0x00;
+        a[2] = b[2] = 0x10; gap[2] = 0x11;
+        build_owner_map(&local, WS, MPI_COMM_WORLD, &om);
+        if (RANK == 0) {
+            CHECK_MSG(owner_of(&om, a) == 0, "precondition: group A owner %d, want 0", owner_of(&om, a));
+            CHECK_MSG(owner_of(&om, gap) == 1, "precondition: gap owner %d, want 1", owner_of(&om, gap));
+            CHECK_MSG(owner_of(&om, b) == 2, "precondition: group B owner %d, want 2", owner_of(&om, b));
+        }
+        owner_map_free(&om);
     }
 
     memset(&recv, 0, sizeof recv);
     run_stage2(&local, &recv, MPI_COMM_WORLD);
     rb_free(&local);
-
-    // Precondition 1: ownership is what the fixture assumes.
-    if (RANK == 0) {
-        int64_t hist[NUM_BUCK];
-        int    *ks = malloc(5 * sizeof(int)), *sel = malloc(NUM_BUCK * sizeof(int));
-        memset(hist, 0, sizeof hist);
-        hist[768] = PER; hist[770] = PER;
-        compute_destination_map(hist, 4, ks, sel);
-        CHECK_MSG(sel[768] == 0, "precondition: select[768] = %d, want 0", sel[768]);
-        CHECK_MSG(sel[769] == 1, "precondition: select[769] = %d, want 1", sel[769]);
-        CHECK_MSG(sel[770] == 2, "precondition: select[770] = %d, want 2", sel[770]);
-        free(ks); free(sel);
-    }
 
     // Precondition 2: rank 1 really is empty, between two populated ranks.
     {
