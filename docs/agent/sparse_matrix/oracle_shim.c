@@ -1,5 +1,8 @@
 /* Test-only stream and output shims. The merge body is inserted VERBATIM by
  * c_oracle.py. This does not exercise the real adapter, extraction, or MPI. */
+#ifdef SPARSE_PRODUCT
+#include "spgemm_seed.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -119,7 +122,17 @@ int main(void) {
         const size_t slots=2*(size_t)NCONTS*NCONTS;
         Task_Seed_Counts=calloc(slots,sizeof(int64));
         if(!Task_Seed_Counts) return 6;
-        new_self_merge_thread(&parm); /* actual counting pass */
+#ifdef SPARSE_PRODUCT
+        SeedOccurrences occ = {t.entries,(size_t)n,KBYTE,CBYTE,IPOST,ICONT,NCONTS,soft};
+        SeedFactors factors;
+        if (seed_factors_build(&factors,&occ,f)) return 10;
+        int64_t *counts = calloc(slots,sizeof(int64_t));
+        if (!counts) return 11;
+        seed_product(&factors,&occ,counts,NULL);
+        for (size_t k=0;k<slots;k++) Task_Seed_Counts[k]=counts[k];
+#else
+        new_self_merge_thread(&parm);
+#endif
         int64 *starts=calloc(slots,sizeof(int64));
         Seed_Fill_Cursor=calloc(slots,sizeof(int64));
         if(!starts || !Seed_Fill_Cursor) return 7;
@@ -132,7 +145,15 @@ int main(void) {
         }
         Seed_Fill_Base=calloc((size_t)total*13+1,1);
         if(!Seed_Fill_Base) return 8;
-        new_self_merge_thread(&parm); /* actual fill pass */
+#ifdef SPARSE_PRODUCT
+        for (size_t k=0;k<slots;k++) counts[k]=starts[k];
+        seed_product(&factors,&occ,counts,Seed_Fill_Base);
+        for (size_t k=0;k<slots;k++) Seed_Fill_Cursor[k]=counts[k];
+        free(counts);
+        seed_factors_free(&factors);
+#else
+        new_self_merge_thread(&parm);
+#endif
         for(size_t ix=0;ix<slots;ix++) {
             if(Seed_Fill_Cursor[ix]!=starts[ix]+Task_Seed_Counts[ix]) return 9;
             if(Task_Seed_Counts[ix]) printf("COUNT %zu %lld\n",ix,Task_Seed_Counts[ix]);

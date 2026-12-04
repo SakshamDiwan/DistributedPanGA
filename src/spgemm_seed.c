@@ -1,0 +1,107 @@
+#include "spgemm_seed.h"
+#include <stdlib.h>
+#include <string.h>
+
+static int lcp(const SeedOccurrences *o, size_t i)
+{
+    return o->entries[i * o->stride + o->mask_offset + 1];
+}
+
+static int append_interval(SeedFactors *f, int d, size_t first, size_t end)
+{
+    PrefixRows *r = &f->right[d];
+    if (r->count == r->capacity) {
+        size_t cap = r->capacity + r->capacity / 2 + 1;
+        if (cap > SIZE_MAX / sizeof(*r->row)) return -1;
+        SeedInterval *rows = realloc(r->row, cap * sizeof(*rows));
+        if (!rows) return -1;
+        f->bytes += (cap - r->capacity) * sizeof(*rows);
+        r->row = rows;
+        r->capacity = cap;
+    }
+    r->row[r->count++] = (SeedInterval){first, end};
+    return 0;
+}
+
+void seed_factors_free(SeedFactors *f)
+{
+    free(f->length);
+    for (int d = 12; d <= 40; d++) free(f->right[d].row);
+    *f = (SeedFactors){0};
+}
+
+int seed_factors_build(SeedFactors *f, const SeedOccurrences *o, int cutoff)
+{
+    *f = (SeedFactors){0};
+    if (!o->n) return 0;
+    f->length = calloc(o->n, 1);
+    if (!f->length) return -1;
+    f->bytes = o->n;
+    size_t end[41] = {0};
+    int accepted[41] = {0};
+    for (size_t i = 0; i < o->n; i++) {
+        int left = i ? lcp(o,i) : 0;
+        int right = i+1 < o->n ? lcp(o,i+1) : 0;
+        int d = left > right ? left : right;
+        if (d < 12) continue;
+        if (o->entries[i * o->stride + o->mask_offset] >= (o->soft_mask ? d : 41))
+            continue;
+        if (i >= end[d]) {
+            /* At a fixed depth these runs are disjoint. Count every member
+             * before applying its mask. Complete 12-base runs are rank-local. */
+            size_t lo = i, hi = i+1;
+            while (lo && lcp(o,lo) >= d) lo--;
+            while (hi < o->n && lcp(o,hi) >= d) hi++;
+            end[d] = hi;
+            accepted[d] = cutoff > 0 && hi-lo < (size_t)cutoff;
+            if (accepted[d] && append_interval(f,d,lo,hi)) {
+                seed_factors_free(f);
+                return -1;
+            }
+        }
+        if (accepted[d]) f->length[i] = (uint8_t)d;
+    }
+    return 0;
+}
+
+static size_t contig_id(const uint8_t *payload, const SeedOccurrences *o)
+{
+    const uint8_t *field = payload + o->pos_bytes;
+    size_t id = field[o->contig_bytes-1] & 127;
+    for (int k = o->contig_bytes-2; k >= 0; k--) id = (id << 8) | field[k];
+    return id;
+}
+
+void seed_product(const SeedFactors *f, const SeedOccurrences *o,
+                  int64_t *tasks, uint8_t *output)
+{
+    size_t cursor[41] = {0};
+    const int pbytes = o->pos_bytes + o->contig_bytes;
+    const int width = 1 + 2*pbytes;
+    for (size_t i = 0; i < o->n; i++) {
+        int d = f->length[i];
+        if (!d) continue;
+        /* One nonzero in L[i,:], so row expansion has no duplicate inner
+         * index to reduce. Each R^T row is an interval with a mask predicate. */
+        const SeedInterval *rows = f->right[d].row;
+        while (i >= rows[cursor[d]].end) cursor[d]++;
+        SeedInterval interval = rows[cursor[d]];
+        const uint8_t *a = o->entries + i*o->stride + o->mask_offset + 2;
+        size_t anchor = contig_id(a,o);
+        for (size_t j = interval.first; j < interval.end; j++) {
+            const uint8_t *mask = o->entries + j*o->stride + o->mask_offset;
+            if (i == j || *mask >= (o->soft_mask ? d : 41)) continue;
+            const uint8_t *b = mask + 2;
+            int opposite = (a[pbytes-1] ^ b[pbytes-1]) >> 7;
+            size_t task = ((size_t)opposite*o->ncontigs + anchor)*o->ncontigs + contig_id(b,o);
+            int64_t slot = tasks[task]++;
+            if (output) {
+                uint8_t *dst = output + (size_t)slot * width;
+                dst[0] = d | (opposite << 7);
+                memcpy(dst+1,a,pbytes);
+                dst[pbytes] &= 127;
+                memcpy(dst+1+pbytes,b,pbytes);
+            }
+        }
+    }
+}

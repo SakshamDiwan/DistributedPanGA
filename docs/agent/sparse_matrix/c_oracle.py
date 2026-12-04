@@ -31,7 +31,7 @@ def cases():
               ([Occurrence('A'*40,10,1)]*3,4),
               ([Occurrence('A'*40,10,1,mask=40),Occurrence('A'*40,20,2)],3)]
     # Exactly f occurrences, all four strand combinations, 12/39/40 LCPs.
-    for f in (2,3,10,100):
+    for f in (2,3,10,50,100):
         named.append(([Occurrence('A'*40,i,i,i%2) for i in range(f)],f))
         named.append(([Occurrence('A'*40,i,i,i%2) for i in range(f-1)],f))
     for d in (11,12,13,39,40):
@@ -46,7 +46,7 @@ def cases():
         for soft in (False,True): yield o,f,soft
 
 
-def compare(source, upstream=False, compiler='cc'):
+def compare(source, upstream=False, compiler='cc', product=False):
     task_fill = "Seed_Fill_Base" in body(source)
     all_cases = list(cases())
     inputs=[]
@@ -60,6 +60,9 @@ def compare(source, upstream=False, compiler='cc'):
         cfile.write_text(shim.replace('/* INSERT_MERGE_BODY */',body(source)))
         command=[compiler,'-std=gnu11','-O1','-g','-fsanitize=address,undefined',
                  '-fno-omit-frame-pointer',str(cfile),'-o',str(binary)]
+        if product:
+            src = HERE.parents[2]/'src'
+            command[1:1] = ['-DSPARSE_PRODUCT', '-I'+str(src), str(src/'spgemm_seed.c')]
         if upstream: command.insert(1,'-DUPSTREAM')
         if task_fill: command.insert(1,'-DTASK_FILL')
         subprocess.run(command,check=True,capture_output=True,text=True)
@@ -84,7 +87,14 @@ def compare(source, upstream=False, compiler='cc'):
         total+=sum(got.values())
     digest=hashlib.sha256(source.read_bytes()).hexdigest()
     mode = 'count/fill checked; ' if task_fill else ''
-    print(f'{source.name}: {len(all_cases)} cases, {total} raw records MATCH; {mode}ASan/UBSan clean; sha256={digest}')
+    label = 'spgemm_seed.c' if product else source.name
+    if product:
+        digest = hashlib.sha256((HERE.parents[2]/'src/spgemm_seed.c').read_bytes()).hexdigest()
+    print(f'{label}: {len(all_cases)} cases, {total} raw records MATCH; {mode}ASan/UBSan clean; sha256={digest}')
+
+
+    # Includes task counts and every byte in task-ordered fill storage.
+    return hashlib.sha256(run.stdout.encode()).digest()
 
 
 def main():
@@ -93,7 +103,10 @@ def main():
     p.add_argument('--upstream',type=Path)
     p.add_argument('--cc',default='gcc',help='ordinary C compiler; no MPI needed')
     args=p.parse_args()
-    compare(args.pipeline,compiler=args.cc)
+    native = compare(args.pipeline,compiler=args.cc)
+    if 'Seed_Fill_Base' in body(args.pipeline):
+        product = compare(args.pipeline,compiler=args.cc,product=True)
+        assert native == product, 'production task-ordered buffers differ'
     if args.upstream:
         digest=hashlib.sha256(args.upstream.read_bytes()).hexdigest()
         if digest!=UPSTREAM_SHA256: raise ValueError('upstream source hash does not match pinned revision')

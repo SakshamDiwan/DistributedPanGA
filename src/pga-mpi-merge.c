@@ -46,6 +46,7 @@
 #include "GDB.h"
 #include "kmer_adapter.h"
 #include "task_plan.h"
+#include "spgemm_seed.h"
 #include "libfastk.h"
 #include "align.h"
 #include "alncode.h"
@@ -842,7 +843,8 @@ static void cleanup_giants(const GroupResults *gr, int world_size)
 //   9. each giant's clean-up at rank giant % ranks (cleanup_giants)
 //  10. la_sort + la_merge
 // ---------------------------------------------------------------------------
-static void align_with_queue(GDB *gdb, KmerStreamAdapter *kmer_table, PayloadLayout *payload_layout,
+static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
+                             GDB *gdb, KmerStreamAdapter *kmer_table, PayloadLayout *payload_layout,
                              int my_rank, int world_size)
 {
     const int seed_bytes = 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES;
@@ -888,7 +890,16 @@ static void align_with_queue(GDB *gdb, KmerStreamAdapter *kmer_table, PayloadLay
     // 3. fill pass: the merge writes every seed straight into place
     Seed_Fill_Cursor = (int64 *) my_counts;        // int64_t and int64 are both 64-bit
     Seed_Fill_Base   = my_seeds;
-    self_adaptamer_merge(kmer_table, payload_layout, gdb->seqtot);
+    double fill_start = now_s();
+    if (factors) {
+        seed_product(factors, occ, my_counts, my_seeds);
+    } else {
+        self_adaptamer_merge(kmer_table, payload_layout, gdb->seqtot);
+    }
+    double fill_seconds = now_s() - fill_start;
+    if (factors) seed_factors_free(factors);
+    fprintf(stderr, "[seed-fill] rank=%d fill_s=%.6f tasks=%lld seeds=%lld\n",
+            my_rank, fill_seconds, (long long)plan.ntasks, (long long)my_nseeds);
     Seed_Fill_Base   = NULL;
     Seed_Fill_Cursor = NULL;
     for (int64_t t = 0; t < plan.ntasks; t++) {
@@ -1177,6 +1188,14 @@ int main(int argc, char *argv[])
           fprintf(stderr, "[merge] FREQ=%d\n", FREQ);
     }
 
+    const char *kernel = getenv("PGA_SEED_KERNEL");
+    if (!kernel) kernel = "fastga";
+    int use_product = strcmp(kernel, "spgemm") == 0;
+    if (!use_product && strcmp(kernel, "fastga") != 0) {
+        fprintf(stderr, "rank %d: unknown PGA_SEED_KERNEL=%s (expected fastga or spgemm)\n",
+                my_rank, kernel);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
     GDB _gdb, *gdb = &_gdb;
     if (Read_GDB(gdb, gdb_stem) < 0) {
         fprintf(stderr, "rank %d: Read_GDB failed for '%s'\n", my_rank, gdb_stem);
@@ -1311,13 +1330,26 @@ int main(int argc, char *argv[])
         fprintf(stderr, "[rank %d] task_counts_init(%d) failed\n", my_rank, NCONTS);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
-    if (my_rank == ROOT)
-        fprintf(stderr, "[merge] starting self-adaptamer merge (counting pass) on each rank...\n");
-
-    // self_adaptamer_merge's last argument is only used for a logging division.
+    SeedOccurrences occ = {kmer_table.entries, (size_t)kmer_table.num_entries,
+                           ADAPTER_ENTRY_BYTES, ENTRY_MASK_BYTE_OFFSET, A_POSITION_BYTES,
+                           A_CONTIG_STRAND_BYTES, NCONTS, SOFT_MASK};
+    SeedFactors factors = {0};
+    double build_s = 0;
     double t0 = now_s();
-    self_adaptamer_merge(&kmer_table, &payload_layout, gdb->seqtot);
+    if (use_product) {
+        if (seed_factors_build(&factors, &occ, FREQ) != 0) {
+            fprintf(stderr, "[rank %d] sparse factor allocation failed\n", my_rank);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        build_s = now_s() - t0;
+        t0 = now_s();
+        seed_product(&factors, &occ, Task_Seed_Counts, NULL);
+    } else {
+        self_adaptamer_merge(&kmer_table, &payload_layout, gdb->seqtot);
+    }
     double t_merge_core = now_s() - t0;
+    fprintf(stderr, "[seed-count] rank=%d kernel=%s build_s=%.6f factor_bytes=%zu count_s=%.6f\n",
+            my_rank, kernel, build_s, factors.bytes, t_merge_core);
     node_mem_mark("count");
 
     // No seed exchange any more: these [pr1] fields stay 0 (kept for log compatibility).
@@ -1351,7 +1383,7 @@ int main(int argc, char *argv[])
                     my_rank, task_path);
     }
     t0 = now_s();
-    align_with_queue(gdb, &kmer_table, &payload_layout, my_rank, world_size);
+    align_with_queue(use_product ? &factors : NULL, &occ, gdb, &kmer_table, &payload_layout, my_rank, world_size);
     double t_pair_search = now_s() - t0;
     Pair_Task_Hook = NULL;
     if (Pair_Task_File != NULL) fclose(Pair_Task_File);
