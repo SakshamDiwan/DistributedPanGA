@@ -47,6 +47,7 @@
 #include "kmer_adapter.h"
 #include "task_plan.h"
 #include "spgemm_seed.h"
+#include "band_census.h"
 #include "libfastk.h"
 #include "align.h"
 #include "alncode.h"
@@ -580,9 +581,7 @@ static BandRec *compute_window_costs(TaskPlan *plan, const uint8 *my_seeds,
 //  - each rank sorts its local piece of the giant by block (counting sort, in place in the
 //    seed window), so any run of blocks is one contiguous range per rank.
 //  Collective.
-static void split_giants(const TaskPlan *plan, uint8 *my_seeds, const int64_t *task_seed_off,
-                         const int64_t *task_seed_cnt, int seed_bytes,
-                         const BandRec *owned_bands, int64_t nowned, Giants *gi)
+static void allocate_giants(const TaskPlan *plan, Giants *gi)
 {
     int64_t ng = 0;
     for (int64_t i = 0; i < plan->nitems; i++)
@@ -613,6 +612,15 @@ static void split_giants(const TaskPlan *plan, uint8 *my_seeds, const int64_t *t
     gi->block_cost  = malloc((size_t) (nbt > 0 ? nbt : 1) * sizeof(double));
     if (!gi->block_start || !gi->block_cost) MPI_Abort(MPI_COMM_WORLD, 1);
 
+}
+
+static void split_giants(const TaskPlan *plan, uint8 *my_seeds, const int64_t *task_seed_off,
+                         const int64_t *task_seed_cnt, int seed_bytes,
+                         const BandRec *owned_bands, int64_t nowned, Giants *gi)
+{
+    allocate_giants(plan, gi);
+    int64_t ng=gi->ngiants, nbt=gi->nblocks_total, g;
+    size_t gsz=(size_t)(ng?ng:1)*sizeof(int64_t);
     // band range of each giant over all ranks
     int64_t *my_band_min = malloc(gsz), *my_band_max = malloc(gsz), *band_max = malloc(gsz);
     int64_t *my_block_hist = calloc((size_t) (nbt > 0 ? nbt : 1), sizeof(int64_t));
@@ -737,6 +745,139 @@ static QItem *build_queue(const TaskPlan *plan, const Giants *gi, int64_t *nqueu
 }
 
 // Keep the raw alignments a window group just left in Group_Raw.
+/* Census bins have already been summed over all producers. The full run and
+ * this replay use the same task planner, giant block counts and queue builder. */
+static void feasibility(const SeedFactors *f, const SeedOccurrences *o, GDB *gdb,
+                        int64_t adapter_bytes, int rank, int ranks)
+{
+    int64_t *local=Task_Seed_Counts;
+    TaskPlan plan;
+    build_task_plan(&plan,local,ranks);
+    size_t nt=(size_t)plan.ntasks, slots=2*(size_t)NCONTS*NCONTS;
+    int32_t *index=calloc(slots,sizeof(*index));
+    int64_t *totals=calloc(nt+1,sizeof(*totals)), *low=malloc((nt+1)*sizeof(*low));
+    int64_t *high=calloc(nt+1,sizeof(*high)), *check=calloc(nt+1,sizeof(*check));
+    double *cost=calloc(nt+1,sizeof(*cost));
+    if(!index || !totals || !low || !high || !check || !cost || nt>INT_MAX) MPI_Abort(MPI_COMM_WORLD,7);
+    int64_t produced=0, local_max=0, all=0, max_task=0;
+    int s=1+2*(o->pos_bytes+o->contig_bytes);
+    int h=2*DBYTE+B_CONTIG_STRAND_BYTES+2;
+    for(size_t t=0;t<nt;t++) {
+        size_t ix=task_count_index(plan.tasks+t);
+        index[ix]=(int32_t)t;
+        totals[t]=(int64_t)plan.tasks[t].est;
+        low[t]=INT64_MAX;
+        produced+=local[ix];
+        if(local[ix]>local_max) local_max=local[ix];
+        all+=totals[t];
+        if(totals[t]>max_task) max_task=totals[t];
+    }
+    long rss,hwm;
+    read_rss_kb(&rss,&hwm);
+    char host[MPI_MAX_PROCESSOR_NAME]; int host_len;
+    MPI_Get_processor_name(host,&host_len);
+    fprintf(stderr,"[producer] rank=%d host=%s bytes=%lld seeds=%lld local_max_task=%lld "
+            "adapter=%lld factors=%zu count_rss_kib=%ld count_hwm_kib=%ld\n",rank,host,
+            (long long)(produced*s),(long long)produced,(long long)local_max,
+            (long long)adapter_bytes,f->bytes,rss,hwm);
+    if(!rank) fprintf(stderr,"[census-start] seeds=%lld bytes=%lld tasks=%zu max_task=%lld\n",
+                      (long long)all,(long long)(all*s),nt,(long long)max_task);
+    int64_t local_records=0,incoming=0;
+    FILE *bins=count_bands(f,o,BMXPOS,MAXDAG,index,rank,ranks,&local_records,&incoming);
+    CensusBin buf[4096];
+    size_t n;
+    int64_t nbands=0,max_band=0;
+    while((n=fread(buf,sizeof(*buf),4096,bins))) {
+        nbands+=n;
+        for(size_t i=0;i<n;i++) {
+            int t=index[buf[i].key>>32];
+            int64_t b=(uint32_t)buf[i].key,c=buf[i].count;
+            check[t]+=c; cost[t]+=c<COST_CAP?c:COST_CAP;
+            if(c>max_band) max_band=c;
+            if(b<low[t]) low[t]=b;
+            if(b>high[t]) high[t]=b;
+        }
+    }
+    if(ferror(bins) || fseeko(bins,0,SEEK_SET)) MPI_Abort(MPI_COMM_WORLD,7);
+    MPI_Allreduce(MPI_IN_PLACE,check,(int)nt,MPI_INT64_T,MPI_SUM,MPI_COMM_WORLD);
+    for(size_t t=0;t<nt;t++) if(check[t]!=totals[t]) {
+        fprintf(stderr,"census task %zu disagrees with production counts\n",t);
+        MPI_Abort(MPI_COMM_WORLD,7);
+    }
+    free(check);
+    MPI_Allreduce(MPI_IN_PLACE,cost,(int)nt,MPI_DOUBLE,MPI_SUM,MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE,low,(int)nt,MPI_INT64_T,MPI_MIN,MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE,high,(int)nt,MPI_INT64_T,MPI_MAX,MPI_COMM_WORLD);
+    task_plan_set_costs(&plan,cost);
+    free(cost);
+    Giants gi;
+    allocate_giants(&plan,&gi);
+    int64_t *giant=malloc((nt+1)*sizeof(*giant));
+    int64_t *mass=calloc(gi.nblocks_total+1,sizeof(*mass));
+    double *bc=calloc(gi.nblocks_total+1,sizeof(*bc));
+    if(!giant || !mass || !bc) MPI_Abort(MPI_COMM_WORLD,7);
+    for(size_t t=0;t<nt;t++) giant[t]=-1;
+    for(int64_t g=0;g<gi.ngiants;g++) {
+        int64_t t=gi.task[g];
+        giant[t]=g; gi.band_min[g]=low[t];
+        gi.block_bands[g]=(high[t]-low[t]+gi.nblocks[g])/gi.nblocks[g];
+    }
+    free(high); free(low);
+    while((n=fread(buf,sizeof(*buf),4096,bins))) {
+        for(size_t i=0;i<n;i++) {
+            int64_t g=giant[index[buf[i].key>>32]];
+            if(g<0) continue;
+            int64_t k=gi.block0[g]+((uint32_t)buf[i].key-gi.band_min[g])/gi.block_bands[g];
+            int64_t c=buf[i].count;
+            mass[k]+=c; bc[k]+=c<COST_CAP?c:COST_CAP;
+        }
+    }
+    if(ferror(bins) || fclose(bins)) MPI_Abort(MPI_COMM_WORLD,7);
+    free(giant); free(index);
+    allreduce_sum_chunked(bc,gi.block_cost,(size_t)gi.nblocks_total,MPI_DOUBLE,sizeof(double));
+    free(bc);
+    int64_t *global_mass=calloc(gi.nblocks_total+1,sizeof(*global_mass));
+    if(!global_mass) MPI_Abort(MPI_COMM_WORLD,7);
+    allreduce_sum_chunked(mass,global_mass,gi.nblocks_total,MPI_INT64_T,sizeof(*mass));
+    free(mass);
+    for(int64_t g=0;g<gi.ngiants;g++) {
+        int64_t *prefix=gi.block_start+gi.block0[g]+g;
+        prefix[0]=0;
+        for(int64_t k=0;k<gi.nblocks[g];k++) prefix[k+1]=prefix[k]+global_mass[gi.block0[g]+k];
+    }
+    free(global_mass);
+    int64_t nq,ngroups,max_item=0,max_sort=0,fetch=0;
+    QItem *q=build_queue(&plan,&gi,&nq,&ngroups);
+    for(int64_t i=0;i<nq;i++) {
+        int64_t strand[2]={0,0};
+        if(q[i].giant<0) {
+            for(int64_t t=q[i].first;t<=q[i].last;t++) strand[plan.tasks[t].type]+=totals[t];
+        } else {
+            int64_t g=q[i].giant;
+            int64_t *p=gi.block_start+gi.block0[g]+g;
+            strand[plan.tasks[gi.task[g]].type]=p[q[i].kf1+1]-p[q[i].kf0];
+        }
+        int64_t bytes=(strand[0]+strand[1])*s;
+        int64_t sort=((strand[0]>strand[1]?strand[0]:strand[1])+1)*h;
+        if(bytes>max_item) max_item=bytes;
+        if(sort>max_sort) max_sort=sort;
+        fetch+=bytes;
+    }
+    MPI_Allreduce(MPI_IN_PLACE,&nbands,1,MPI_INT64_T,MPI_SUM,MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE,&max_band,1,MPI_INT64_T,MPI_MAX,MPI_COMM_WORLD);
+    fprintf(stderr,"[band-memory] rank=%d local_records_bound=%lld owner_records_bound=%lld\n",
+            rank,(long long)local_records,(long long)incoming);
+    if(!rank) fprintf(stderr,"[feasibility] ranks=%d seeds=%lld producer_bytes=%lld tasks=%zu "
+        "bands=%lld max_band_seeds=%lld max_task_seeds=%lld giants=%lld blocks=%lld "
+        "items=%lld max_item_bytes=%lld max_sort_bytes=%lld fetch_bytes=%lld "
+        "shared_genome_bytes=%lld seed_width=%d sort_width=%d contigs=%d max_diagonal=%lld\n",
+        ranks,(long long)all,(long long)(s*all),nt,(long long)nbands,(long long)max_band,
+        (long long)max_task,(long long)gi.ngiants,(long long)gi.nblocks_total,(long long)nq,
+        (long long)max_item,(long long)max_sort,(long long)fetch,
+        (long long)(2*(gdb->seqtot+8*(int64_t)NCONTS)),s,h,NCONTS,(long long)MAXDAG);
+    free(q); free(totals); giants_free(&gi); task_plan_free(&plan);
+}
+
 static void keep_group_result(GroupResults *gr, int64_t giant, int64_t group)
 {
     if (gr->n >= gr->cap) {
@@ -1202,6 +1343,16 @@ int main(int argc, char *argv[])
         fprintf(stderr, "rank %d: inconsistent PGA_SEED_KERNEL across ranks\n", my_rank);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
+    int census = 0;
+    if (my_rank == ROOT) {
+        const char *mode = getenv("PGA_COUNT_ONLY");
+        census = mode && strcmp(mode,"1") == 0;
+    }
+    MPI_Bcast(&census,1,MPI_INT,ROOT,MPI_COMM_WORLD);
+    if (census && !use_product) {
+        if (my_rank == ROOT) fprintf(stderr,"PGA_COUNT_ONLY=1 requires PGA_SEED_KERNEL=spgemm\n");
+        MPI_Abort(MPI_COMM_WORLD,7);
+    }
     GDB _gdb, *gdb = &_gdb;
     if (Read_GDB(gdb, gdb_stem) < 0) {
         fprintf(stderr, "rank %d: Read_GDB failed for '%s'\n", my_rank, gdb_stem);
@@ -1357,6 +1508,14 @@ int main(int argc, char *argv[])
     fprintf(stderr, "[seed-count] rank=%d kernel=%s build_s=%.6f factor_bytes=%zu count_s=%.6f\n",
             my_rank, kernel, build_s, factors.bytes, t_merge_core);
     node_mem_mark("count");
+    if(census) {
+        feasibility(&factors,&occ,gdb,adapter_bytes,my_rank,world_size);
+        seed_factors_free(&factors); free_kmer_adapter(&kmer_table,&payload_layout);
+        free(Task_Seed_Counts); Task_Seed_Counts=NULL;
+        Close_GDB(gdb); rmdir(SORT_PATH); free(SORT_PATH); free(ALGN_UNIQ); free(ALGN_PAIR); free(Perm1);
+        node_mem_finish(); MPI_Finalize();
+        return 0;
+    }
 
     // No seed exchange any more: these [pr1] fields stay 0 (kept for log compatibility).
     int seed_bytes = 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES;

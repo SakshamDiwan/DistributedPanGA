@@ -1,4 +1,5 @@
 #include "spgemm_seed.h"
+#include "seed_band.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -77,36 +78,88 @@ static size_t contig_id(const uint8_t *payload, const SeedOccurrences *o)
     return id;
 }
 
-void seed_product(const SeedFactors *f, const SeedOccurrences *o,
-                  int64_t *tasks, uint8_t *output)
+static SeedInterval selected_interval(const SeedFactors *f, size_t *cursor, size_t i, int d)
 {
-    size_t cursor[41] = {0};
+    const SeedInterval *rows = f->right[d].row;
+    while (i >= rows[cursor[d]].end) cursor[d]++;
+    return rows[cursor[d]];
+}
+
+static inline void expand_row(const SeedOccurrences *o, size_t i, int d, SeedInterval interval,
+                              int64_t *tasks, uint8_t *output, int64_t max_b, int64_t max_diag,
+                              BandVisitor visit, void *context)
+{
     const int pbytes = o->pos_bytes + o->contig_bytes;
     const int width = 1 + 2*pbytes;
-    for (size_t i = 0; i < o->n; i++) {
-        int d = f->length[i];
-        if (!d) continue;
-        /* One nonzero in L[i,:], so row expansion has no duplicate inner
-         * index to reduce. Each R^T row is an interval with a mask predicate. */
-        const SeedInterval *rows = f->right[d].row;
-        while (i >= rows[cursor[d]].end) cursor[d]++;
-        SeedInterval interval = rows[cursor[d]];
-        const uint8_t *a = o->entries + i*o->stride + o->mask_offset + 2;
-        size_t anchor = contig_id(a,o);
-        for (size_t j = interval.first; j < interval.end; j++) {
-            const uint8_t *mask = o->entries + j*o->stride + o->mask_offset;
-            if (i == j || *mask >= (o->soft_mask ? d : 41)) continue;
-            const uint8_t *b = mask + 2;
-            int opposite = (a[pbytes-1] ^ b[pbytes-1]) >> 7;
-            size_t task = ((size_t)opposite*o->ncontigs + anchor)*o->ncontigs + contig_id(b,o);
-            int64_t slot = tasks[task]++;
-            if (output) {
-                uint8_t *dst = output + (size_t)slot * width;
-                dst[0] = d | (opposite << 7);
-                memcpy(dst+1,a,pbytes);
-                dst[pbytes] &= 127;
-                memcpy(dst+1+pbytes,b,pbytes);
-            }
+    const uint8_t *a = o->entries + i*o->stride + o->mask_offset + 2;
+    size_t anchor = contig_id(a,o);
+    int64_t apos = 0;
+    if (visit) memcpy(&apos, a, o->pos_bytes);
+    for (size_t j = interval.first; j < interval.end; j++) {
+        const uint8_t *mask = o->entries + j*o->stride + o->mask_offset;
+        if (i == j || *mask >= (o->soft_mask ? d : 41)) continue;
+        const uint8_t *b = mask + 2;
+        int opposite = (a[pbytes-1] ^ b[pbytes-1]) >> 7;
+        size_t task = ((size_t)opposite*o->ncontigs + anchor)*o->ncontigs + contig_id(b,o);
+        if (visit) {
+            int64_t bpos = 0;
+            memcpy(&bpos, b, o->pos_bytes);
+            visit(context, task, seed_position_band(opposite, apos, bpos, max_b, max_diag));
+            continue;
+        }
+        int64_t slot = tasks[task]++;
+        if (output) {
+            uint8_t *dst = output + (size_t)slot * width;
+            dst[0] = d | (opposite << 7);
+            memcpy(dst+1,a,pbytes);
+            dst[pbytes] &= 127;
+            memcpy(dst+1+pbytes,b,pbytes);
         }
     }
+}
+
+void seed_product(const SeedFactors *f, const SeedOccurrences *o, int64_t *tasks, uint8_t *output)
+{
+    size_t cursor[41] = {0};
+    for (size_t i = 0; i < o->n; i++) {
+        int d = f->length[i];
+        if (d) expand_row(o, i, d, selected_interval(f, cursor, i, d), tasks, output, 0, 0, NULL, NULL);
+    }
+}
+
+/* Stable anchor grouping visits each selected product row once. No seed pairs
+ * are materialized; back and size fit because accepted intervals are < FREQ. */
+ProductRow *seed_anchor_rows(const SeedFactors *f, const SeedOccurrences *o, size_t *offsets)
+{
+    size_t n = 0, cursor[41] = {0};
+    for (size_t i = 0; i < o->n; i++) {
+        if (!f->length[i]) continue;
+        size_t a = contig_id(o->entries + i*o->stride + o->mask_offset+2, o);
+        offsets[a+1]++;
+        n++;
+    }
+    if (n > SIZE_MAX/sizeof(ProductRow)) return NULL;
+    ProductRow *rows = malloc((n ? n : 1)*sizeof(*rows));
+    if (!rows) return NULL;
+    for (int a=0; a<o->ncontigs; a++) offsets[a+1] += offsets[a];
+    size_t *next = malloc(o->ncontigs*sizeof(*next));
+    if (!next) { free(rows); return NULL; }
+    memcpy(next, offsets, o->ncontigs*sizeof(*next));
+    for (size_t i=0; i<o->n; i++) {
+        int d = f->length[i];
+        if (!d) continue;
+        size_t a = contig_id(o->entries+i*o->stride+o->mask_offset+2, o);
+        SeedInterval v = selected_interval(f, cursor, i, d);
+        rows[next[a]++] = (ProductRow){i, (uint32_t)(i-v.first), (uint32_t)(v.end-v.first)};
+    }
+    free(next);
+    return rows;
+}
+
+void seed_visit_row(const SeedFactors *f, const SeedOccurrences *o, ProductRow row,
+                    int64_t max_b, int64_t max_diag, BandVisitor visit, void *context)
+{
+    size_t first = row.i-row.back;
+    expand_row(o, row.i, f->length[row.i], (SeedInterval){first,first+row.size},
+               NULL, NULL, max_b, max_diag, visit, context);
 }
