@@ -1,0 +1,138 @@
+/* Test-only stream and output shims. The merge body is inserted VERBATIM by
+ * c_oracle.py. This does not exercise the real adapter, extraction, or MPI. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <unistd.h>
+typedef unsigned char uint8;
+typedef long long int64;
+#define KMER 40
+#define KBYTE 15
+#define CBYTE 7
+#define LBYTE 8
+#define PAYOFF 9
+#define IBYTE 6
+#define JBYTE 6
+#define IPOST 4
+#define ICONT 2
+#define ISIGN 5
+#define JSIGN 5
+int FREQ, SOFT_MASK, VERBOSE=0, NPARTS=1, NCONTS=32768;
+int A_PAYLOAD_BYTES=6, B_PAYLOAD_BYTES=6;
+int A_POSITION_BYTES=4, B_POSITION_BYTES=4;
+int A_CONTIG_STRAND_BYTES=2, B_CONTIG_STRAND_BYTES=2;
+int PAYLOAD_STRAND_BYTE_OFFSET=5, ENTRY_MASK_BYTE_OFFSET=7;
+int ENTRY_LCP_BYTE_OFFSET=8, ENTRY_PAYLOAD_OFFSET=9;
+int *Select;
+int8_t *RankForPair=NULL;
+char *Prog_Name="oracle", *SORT_PATH="/tmp", *PAIR_NAME="oracle";
+typedef struct {
+    int pbyte, cpre; int64 cidx;
+    uint8 *csuf, *entries; int64 *index; int n;
+    int *prefixes;
+} Kmer_Stream;
+typedef Kmer_Stream KmerStreamAdapter;
+#define entry_bytes pbyte
+#define current_prefix cpre
+#define current_entry_index cidx
+#define current_entry csuf
+#define cumulative_count_by_prefix index
+static void First_Kmer_Entry(Kmer_Stream *t) {
+    t->cidx=0; t->csuf=t->entries;
+    t->cpre=t->n ? t->prefixes[0] : 1<<24;
+}
+static void Next_Kmer_Entry(Kmer_Stream *t) {
+    t->cidx++; t->csuf=t->entries+t->cidx*KBYTE;
+    t->cpre=t->cidx<t->n ? t->prefixes[t->cidx] : 1<<24;
+}
+static void GoTo_Kmer_Index(Kmer_Stream *t, int64 i) {
+    t->cidx=i; t->csuf=t->entries+i*KBYTE;
+    t->cpre=i<t->n ? t->prefixes[i] : 1<<24;
+}
+typedef struct {
+    uint8 *bufr, *bend, *btop; int file, inum; int64 *buck;
+} IOBuffer;
+typedef struct {uint8 *data; int64 len, cap;} SeedUnit;
+static void seed_unit_ensure(SeedUnit *u, int64 need) {
+    if(u->len+need>u->cap) {
+        u->cap=(u->len+need)*2;
+        u->data=realloc(u->data,u->cap);
+        if(!u->data) exit(12);
+    }
+}
+#ifdef UPSTREAM
+typedef IOBuffer Unit;
+#else
+typedef SeedUnit Unit;
+#endif
+typedef struct {
+    int tid,pbeg,pend; uint8 *cache; Unit *nunit,*cunit;
+    Kmer_Stream *T1,*kmer_table; int64 *nbuck,*cbuck;
+    int64 nhits,tseed;
+} SP;
+static void Clean_Exit(int code) {exit(code);}
+
+/* INSERT_MERGE_BODY */
+
+static int base(char c) {return c=='A'?0:c=='C'?1:c=='G'?2:3;}
+int main(void) {
+    int n, f, soft;
+    Select=calloc(NCONTS,sizeof(int));
+    while(scanf("%d %d %d",&n,&f,&soft)==3) {
+        if(n<0 || n>100 || f<0 || f>100) return 2;
+        FREQ=f; SOFT_MASK=soft;
+        Kmer_Stream t={0}; t.n=n; t.pbyte=KBYTE;
+        t.entries=calloc(n+1,KBYTE); t.prefixes=calloc(n+1,sizeof(int));
+        /* tid=0 only; pend=0 makes the actual body read index[255]. */
+        t.index=calloc(256,sizeof(int64)); t.index[255]=n;
+        char word[41],previous[41]={0};
+        for(int i=0;i<n;i++) {
+            unsigned long long pos; int contig,strand,mask;
+            if(scanf("%40s %llu %d %d %d",word,&pos,&contig,&strand,&mask)!=5) return 3;
+            int prefix=0;
+            for(int b=0;b<12;b++) prefix=(prefix<<2)|base(word[b]);
+            t.prefixes[i]=prefix;
+            uint8 *e=t.entries+i*KBYTE;
+            for(int b=12;b<40;b++) e[(b-12)/4]|=base(word[b])<<(6-2*(b%4));
+            int l=0; if(i) while(l<40 && word[l]==previous[l]) l++;
+            e[CBYTE]=mask; e[LBYTE]=l;
+            for(int b=0;b<4;b++) e[PAYOFF+b]=(pos>>(8*b))&255;
+            e[PAYOFF+4]=contig&255; e[PAYOFF+5]=(contig>>8)|(strand<<7);
+            memcpy(previous,word,41);
+        }
+        int64 *nb=calloc(NCONTS,sizeof(int64)),*cb=calloc(NCONTS,sizeof(int64));
+        Unit units[2]={0}; FILE *files[2]={0};
+#ifdef UPSTREAM
+        for(int k=0;k<2;k++) {
+            files[k]=tmpfile(); if(!files[k]) return 4;
+            units[k].bufr=calloc(1000000,1); units[k].file=fileno(files[k]);
+            units[k].buck=k?cb:nb;
+        }
+#endif
+        SP parm={0}; parm.T1=parm.kmer_table=&t;
+        parm.cache=calloc(n+1,KBYTE); parm.nunit=units; parm.cunit=units+1;
+        parm.nbuck=nb; parm.cbuck=cb;
+        new_self_merge_thread(&parm);
+        for(int k=0;k<2;k++) {
+            uint8 *out; size_t len;
+#ifdef UPSTREAM
+            len=lseek(units[k].file,0,SEEK_END); lseek(units[k].file,0,SEEK_SET);
+            out=malloc(len+1);
+            if(read(units[k].file,out,len)!=(ssize_t)len) return 5;
+            fclose(files[k]); free(units[k].bufr);
+#else
+            out=units[k].data; len=units[k].len;
+#endif
+            for(size_t b=0;b<len;b+=13) {
+                printf("%c ",k?'C':'N');
+                for(int j=0;j<13;j++) printf("%02x",out[b+j]);
+                puts("");
+            }
+            free(out);
+        }
+        puts("END");
+        free(nb);free(cb);free(parm.cache);free(t.entries);free(t.prefixes);free(t.index);
+    }
+    free(Select); return 0;
+}

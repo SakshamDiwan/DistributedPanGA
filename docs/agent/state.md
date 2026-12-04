@@ -1,32 +1,33 @@
 # State / handoff
 
-Last updated: 2026-11-18 (branch `reproduce-fastga-order`, PR #19, draft).
+Last updated: 2026-12-03 (research/sparse-matrix-foundations; base main 5c1be75).
 
 ## Current objective
 
-**Exact FastGA output at every rank count: done on branch
-`reproduce-fastga-order` (inspected/tested commit 9bd1f88), draft PR #19,
-waiting for Saksham's review.** Do not merge until he has looked.
+Architecture/memory audit and sparse-matrix foundations: research deliverables
+in `docs/agent/sparse-matrix-foundations.{md,pdf}` and `sparse_matrix/`.
+Production code unchanged; original dirty R3 checkout preserved in place.
 
-- Problem: hsapiens90.chr6 at 64 ranks lost 1 of 1,375,248 alignments. Cause
-  is FastGA's own loop (`FastGA.c:3257`, our `align_contigs`): after skipping
-  a same-strand self hit on the diagonal it continues from the previous
-  aligner call's `path->bepos`, which depends on pair order.
-- Fix: reproduce FastGA's order for self pairs (`src/fastga_order.c`, hooks
-  in `src/fastga_pipeline.c`); FastGA and the gold are untouched. Details
-  and evidence under Open items below.
-- Report on the branch: every DistributedPanGA number, table and figure is
-  from the 36-run sweep on this build; new subsection 5.4 (mechanism);
-  history of the miss only in 7.4; abstract leads with human 64 ranks exact,
-  8.1x FastGA. PDF 11 pages.
+- Inspected main 5c1be75, R3 37014f1 (separate draft PR #20), upstream FastGA
+  178afcb. Main uses in-memory seeds, strict interval count < f including
+  anchor, and longest-neighbor LCP selection. FREQ is hardcoded 10.
+- Executed locally: 11 Python tests; each actual C merge body matched 678
+  synthetic cases / 22,752 raw records with clean ASan/UBSan. PDF exactly
+  five pages, all rendered and visually checked. Six saved f=10 human logs
+  re-analyzed read-only; no Slurm or end-to-end alignment jobs run.
+- Unknowns: unpublished load-balancing implementation and DistributedPanGA-1.pdf
+  unavailable; no matched f=100/32-node baseline; real-index/MPI/PAF validation
+  remains. Mathematical relation proved separately from finite native tests.
+- New defect for separate follow-up: normal search_seeds checks bseq twice
+  after allocating aseq/bseq (fastga_pipeline.c near 1088); ordered setup is
+  correct. No production fix made.
 
-**Single next action:** Saksham reviews PR #19 (code, regenerated numbers,
-and the small-dataset timing gap below); then merge before he starts O3.
+**Single next action:** obtain the target f=100 revision/configuration and
+unpublished design, then count/replay real prefix groups to size seed batches
+and receiver pair storage before a 16-node feasibility experiment.
 
-Next objective after that: alignment load balancing (O3, Saksham). This
-change leaves pair ownership free but constrains reordering within a rank
-and splitting self pairs; the largest primates14 pairs are all same-strand
-self pairs (773, 593, 507 s).
+Historical environment/results and unresolved items below are retained; old
+PR states there are archival (PR #19 is now merged).
 
 ## Code status
 
