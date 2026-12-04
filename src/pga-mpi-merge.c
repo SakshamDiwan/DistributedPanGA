@@ -1196,6 +1196,12 @@ int main(int argc, char *argv[])
                 my_rank, kernel);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
+    int root_kernel = use_product;
+    MPI_Bcast(&root_kernel, 1, MPI_INT, ROOT, MPI_COMM_WORLD);
+    if (root_kernel != use_product) {
+        fprintf(stderr, "rank %d: inconsistent PGA_SEED_KERNEL across ranks\n", my_rank);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
     GDB _gdb, *gdb = &_gdb;
     if (Read_GDB(gdb, gdb_stem) < 0) {
         fprintf(stderr, "rank %d: Read_GDB failed for '%s'\n", my_rank, gdb_stem);
@@ -1338,7 +1344,7 @@ int main(int argc, char *argv[])
     double t0 = now_s();
     if (use_product) {
         if (seed_factors_build(&factors, &occ, FREQ) != 0) {
-            fprintf(stderr, "[rank %d] sparse factor allocation failed\n", my_rank);
+            fprintf(stderr, "[rank %d] invalid sparse input or factor allocation failed\n", my_rank);
             MPI_Abort(MPI_COMM_WORLD, 1);
         }
         build_s = now_s() - t0;

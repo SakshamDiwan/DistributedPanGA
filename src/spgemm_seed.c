@@ -34,6 +34,7 @@ int seed_factors_build(SeedFactors *f, const SeedOccurrences *o, int cutoff)
 {
     *f = (SeedFactors){0};
     if (!o->n) return 0;
+    if (o->stride <= 0 || o->n > SIZE_MAX / (size_t)o->stride) return -1;
     f->length = calloc(o->n, 1);
     if (!f->length) return -1;
     f->bytes = o->n;
@@ -43,6 +44,10 @@ int seed_factors_build(SeedFactors *f, const SeedOccurrences *o, int cutoff)
         int left = i ? lcp(o,i) : 0;
         int right = i+1 < o->n ? lcp(o,i+1) : 0;
         int d = left > right ? left : right;
+        if (d > 40) {
+            seed_factors_free(f);
+            return -1;
+        }
         if (d < 12) continue;
         if (o->entries[i * o->stride + o->mask_offset] >= (o->soft_mask ? d : 41))
             continue;
