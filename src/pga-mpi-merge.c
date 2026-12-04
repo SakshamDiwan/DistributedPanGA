@@ -47,6 +47,8 @@
 #include "kmer_adapter.h"
 #include "task_plan.h"
 #include "spgemm_seed.h"
+#include "seed_spool.h"
+#include <errno.h>
 #include "libfastk.h"
 #include "align.h"
 #include "alncode.h"
@@ -877,10 +879,31 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     // Seed storage, allocated by MPI with the window: the form MPI can serve without the
     // target's help.
     uint8 *my_seeds = NULL;
-    MPI_Win seed_win;
-    if (MPI_Win_allocate((MPI_Aint) my_nseeds * seed_bytes, 1, MPI_INFO_NULL, MPI_COMM_WORLD,
-                         &my_seeds, &seed_win) != MPI_SUCCESS)
+    MPI_Win seed_win = MPI_WIN_NULL;
+    const char *directory = getenv("PGA_SEED_FILE_DIR");
+    int file_mode = directory && directory[0];
+    MPI_Bcast(&file_mode, 1, MPI_INT, ROOT, MPI_COMM_WORLD);
+    SeedSpool spool = {.fd = -1};
+    int64_t item_limit = 0;
+    if (file_mode) {
+        if (my_rank == ROOT && getenv("PGA_SEED_ITEM_BYTES")) {
+            char *end;
+            const char *limit = getenv("PGA_SEED_ITEM_BYTES");
+            errno = 0;
+            item_limit = strtoll(limit, &end, 10);
+            if (errno || end == limit || *end || item_limit <= 0) {
+                fprintf(stderr, "PGA_SEED_ITEM_BYTES must be a positive byte count\n");
+                MPI_Abort(MPI_COMM_WORLD, 6);
+            }
+        }
+        MPI_Bcast(&item_limit, 1, MPI_INT64_T, ROOT, MPI_COMM_WORLD);
+        if (my_nseeds > INT64_MAX / seed_bytes) MPI_Abort(MPI_COMM_WORLD, 6);
+        spool = seed_spool_open(directory, my_nseeds * seed_bytes, my_rank, world_size);
+        my_seeds = spool.mapping;
+    } else if (MPI_Win_allocate((MPI_Aint) my_nseeds * seed_bytes, 1, MPI_INFO_NULL,
+                                MPI_COMM_WORLD, &my_seeds, &seed_win) != MPI_SUCCESS) {
         MPI_Abort(MPI_COMM_WORLD, 1);
+    }
     if (my_seeds == NULL && my_nseeds > 0) {
         fprintf(stderr, "[rank %d] cannot allocate %lld seed bytes\n",
                 my_rank, (long long) my_nseeds * seed_bytes);
@@ -1024,13 +1047,29 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
             my_item_entries[2*i+1] = (bo[queue[i].kf1 + 1] - bo[queue[i].kf0]) * seed_bytes;
         }
     }
+    if (file_mode) {
+        for (int64_t i = 0; i < nqueue; i++) my_item_entries[2*i] += spool.base;
+    }
     free(task_seed_off); free(task_seed_cnt);
     giants_free(&giants);
 
     // The fill and the entries above were written with plain stores: Win_sync makes them
     // visible to RMA, and the barrier makes sure every rank is done before anyone reads.
-    MPI_Win_lock_all(MPI_MODE_NOCHECK, seed_win);
-    MPI_Win_sync(seed_win);
+    long before, after, hwm;
+    read_rss_kb(&before, &hwm);
+    double publish_start = now_s();
+    if (file_mode) {
+        seed_spool_publish(&spool);
+        my_seeds = NULL;
+    } else {
+        MPI_Win_lock_all(MPI_MODE_NOCHECK, seed_win);
+        MPI_Win_sync(seed_win);
+    }
+    double publish_s = now_s() - publish_start;
+    read_rss_kb(&after, &hwm);
+    fprintf(stderr, "[seed-store] rank=%d mode=%s producer_bytes=%lld publish_s=%.6f "
+                    "before_kib=%ld after_kib=%ld\n", my_rank, file_mode ? "file" : "rma",
+            (long long)(my_nseeds * seed_bytes), publish_s, before, after);
     MPI_Win_lock_all(MPI_MODE_NOCHECK, item_win);
     MPI_Win_sync(item_win);
     MPI_Barrier(MPI_COMM_WORLD);
@@ -1071,6 +1110,12 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
         t_locate += now_s() - tl;
         int64_t total = 0;
         for (int r = 0; r < world_size; r++) total += item_entries[2 * (size_t) r + 1];
+        if (item_limit && total > item_limit) {
+            fprintf(stderr, "seed item %lld giant=%lld group=%lld needs %lld bytes, limit %lld\n",
+                    (long long)i, (long long)queue[i].giant, (long long)queue[i].group,
+                    (long long)total, (long long)item_limit);
+            MPI_Abort(MPI_COMM_WORLD, 6);
+        }
         if (total + 1 > item_cap) {
             free(item_buf);
             item_cap = total + 1;
@@ -1083,11 +1128,14 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
             int64_t s = item_entries[2 * (size_t) r], len = item_entries[2 * (size_t) r + 1];
             while (len > 0) {               // MPI counts are int: at most 1 GiB per Get
                 int n = (int) (len < ((int64_t) 1 << 30) ? len : ((int64_t) 1 << 30));
-                MPI_Get(item_buf + pos, n, MPI_BYTE, r, (MPI_Aint) s, n, MPI_BYTE, seed_win);
+                if (file_mode)
+                    seed_spool_read(&spool, s, item_buf + pos, n);
+                else
+                    MPI_Get(item_buf + pos, n, MPI_BYTE, r, (MPI_Aint) s, n, MPI_BYTE, seed_win);
                 pos += n; s += n; len -= n;
             }
         }
-        MPI_Win_flush_all(seed_win);
+        if (!file_mode) MPI_Win_flush_all(seed_win);
         t_fetch += now_s() - tf;
         fetched_bytes += total;
         if (total > max_item) max_item = total;
@@ -1105,7 +1153,8 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     node_mem_mark("align");
     free(item_buf);
     free(item_entries);
-    MPI_Win_unlock_all(seed_win);
+    if (file_mode) close(spool.fd);
+    else MPI_Win_unlock_all(seed_win);
     MPI_Win_unlock_all(item_win);
 
     // 9. giants' clean-up
@@ -1122,7 +1171,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     double t_end = now_s() - ta;
     node_mem_mark("la_sort_merge");
     double tw = now_s();
-    MPI_Win_free(&seed_win);                // collective: seeds stay readable until every rank is done
+    if (!file_mode) MPI_Win_free(&seed_win);                // collective: seeds stay readable until every rank is done
     MPI_Win_free(&item_win);                // (the item entries too)
     MPI_Win_unlock_all(counter_win);
     MPI_Win_free(&counter_win);

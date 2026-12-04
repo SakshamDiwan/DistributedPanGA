@@ -46,9 +46,9 @@ pga-mpi: $(PHASE3_SRCS) $(LIB_SRCS)
 # Phase 4b — distributed merge + alignment. mpicc, links pga-mpi's stage 2
 # (dsort.c), the k-mer adapter and the lifted FastGA pipeline.
 PHASE4B_SRCS = src/pga-mpi-merge.c $(CORE_SRCS) src/sort.c src/dsort.c src/chunked_exchange.c \
-               src/kmer_adapter.c src/spgemm_seed.c src/fastga_pipeline.c \
+               src/kmer_adapter.c src/seed_spool.c src/spgemm_seed.c src/fastga_pipeline.c \
                src/run_cmd.c src/task_plan.c
-pga-mpi-merge: src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
+pga-mpi-merge: src/seed_spool.h src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
 	$(CC) $(CFLAGS) -o pga-mpi-merge $(PHASE4B_SRCS) $(LIB_SRCS) $(LIBS)
 
 # ASan/UBSan build of the MPI driver, for use-after-free checks of the early
