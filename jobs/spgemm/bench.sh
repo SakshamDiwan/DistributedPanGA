@@ -46,8 +46,14 @@ benchmark() {
     if [[ -z $gold ]]; then
         gold="$root/$name-f$f.reference.paf"
         if [[ ! -s $gold ]]; then
-            (cd "$(dirname "$stem")"
-             "$fixed" -T8 "-f$f" "-1:$dir/reference" "-P$TMPDIR" "$(basename "$stem")") >"$dir/reference.log" 2>&1
+            (
+                cd "$(dirname "$stem")"
+                # Single-node reference work files only. The index, 1aln, PAF
+                # and all timed MPI outputs always reside on shared storage.
+                ref_tmp=$(mktemp -d "${PGA_REF_TMPDIR:-$TMPDIR}/pga-ref-$SLURM_JOB_ID-XXXXXX")
+                "$fixed" -T8 "-f$f" "-1:$dir/reference" "-P$ref_tmp" "$(basename "$stem")"
+                rmdir "$ref_tmp"
+            ) >"$dir/reference.log" 2>&1
             ALNtoPAF -T8 "$dir/reference.1aln" | sort -S 2G -T "$TMPDIR" > "$gold"
         fi
     fi
