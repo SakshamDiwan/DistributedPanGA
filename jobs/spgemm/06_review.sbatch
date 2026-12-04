@@ -14,16 +14,20 @@ module unload darshan
 set -u
 export MPICH_GPU_SUPPORT_ENABLED=0 PATH="$HOME/FASTGA:$PATH" LC_ALL=C
 repo=${PGA_REPO:-$HOME/pga-build/spgemm}
-stream=${PGA_STREAM_REPO:-$HOME/pga-build/streamed-seed-groups}
+stream=${PGA_STREAM_REPO:-}
 d="$SCRATCH/pga-spgemm-$SLURM_JOB_ID"; mkdir "$d"; cd "$d"
 export TMPDIR=$d PGA_SCRATCH_DIR=$d
 git -C "$repo" rev-parse HEAD > revision
-git -C "$stream" rev-parse HEAD > streaming-revision
+modes=(default spgemm)
+if [[ -n $stream ]]; then
+ git -C "$stream" rev-parse HEAD > streaming-revision
+ modes+=(file empty-file)
+fi
 export RANK_COUNTS="1 2 4"
 make -C "$repo" CC=cc test-mpi >mpi.log 2>&1
 input=${PGA_SMALL_STEM:-$SCRATCH/pga-spgemm-62614166/input/small6}
 ref=${PGA_SMALL_REF:-$SCRATCH/pga-spgemm-62614166/small6-f10.reference.paf}
-for mode in default spgemm file empty-file; do
+for mode in "${modes[@]}"; do
  mkdir "$d/$mode"; cd "$d/$mode"
  unset PGA_SEED_KERNEL PGA_SEED_FILE_DIR PGA_SEED_ITEM_BYTES
  binary=$repo/pga-mpi-merge

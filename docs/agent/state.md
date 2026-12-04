@@ -1,8 +1,6 @@
 # State / handoff
 
-PR #22 integrates the optional occurrence-level sparse product on f342355. The executable benchmarked was fbf494d. All scheduled pairs have matching sorted fixed-reference PAFs. See [the benchmark results](spgemm-results.md) for job IDs, cutoffs, timing and memory. The last four allocations completed with exit 0:0. No production tests needed rerunning to collect these results.
-
-Next experiment on a separate branch: release task/block-ordered producer storage before the alignment queue, keeping complete giant halos and whole-giant cleanup. The 16-node human f=100 fit is unverified.
+PR #22 was reviewed against main f342355. Job 62637239 tested d193d60 at 1/2/4 MPI ranks and matched the independent small6 reference for both kernels. The unit suite and sanitized seed oracle passed. Performance and larger fixed-reference comparisons are in [the benchmark results](spgemm-results.md). Human f=100 placement and file-backed storage are being evaluated on separate research branches. Next action on this branch is code review.
 
 Historical environment/results below are retained as archival context.
 
