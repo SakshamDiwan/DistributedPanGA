@@ -32,3 +32,13 @@ sacct -j "$J1,$J2,$J3" -o JobID,State,Elapsed,NNodes,NTasks,MaxRSS
 ```
 
 The parser reports maximum rank-local times per phase, maximum same-rank sum for the kernel, requested factor capacity, maximum process VmHWM across stages, highest sampled node usage, and wall seconds around srun. Node usage includes the OS and other processes. It converts the driver's million-KiB units to GiB. FastGA has zero explicit factor bytes and uses its existing prefix cache. Sparse factor bytes exclude allocator bookkeeping and transient realloc copies. The adapter build is common to both kernels and separately timed in the existing `[pr1]` line.
+
+### Monitor a job chain in one invocation
+
+Run the monitor on a login node. It sleeps between batched queries and writes one TSV row per allocation, including state, Slurm exit code, elapsed time, batch log and scratch path. It uses squeue while jobs are active and sacct for accounting after they leave the queue. The default interval is 90 seconds. Exit status 0 means every job completed successfully, 1 identifies terminal failures, and 2 means the monitor reached its own timeout. A monitor timeout leaves jobs running.
+
+```bash
+cp "$PGA_REPO/jobs/spgemm/monitor.py" "$HOME/pga-jobs/spgemm/"
+/usr/bin/python3.11 "$HOME/pga-jobs/spgemm/monitor.py" --interval 90 --timeout 86400 \
+  --output "$SCRATCH/spgemm-jobs.tsv" 62617329 62617331 62617333 62617336
+```

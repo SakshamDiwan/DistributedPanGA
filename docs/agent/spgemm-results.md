@@ -34,6 +34,14 @@ One run per cell on the same placement within each pair. Build, count and fill a
 | yeast7 | 10 | 1 × 8 | spgemm | 0.048 | 0.249 | 0.949 | 1.241 | 238.25 | 37.98 | 0.890 | 27.08 |
 | scerevisiae8 | 10 | 1 × 8 | fastga | 0.000 | 0.777 | 1.960 | 2.731 | 222.32 | 0.00 | 1.379 | 28.61 |
 | scerevisiae8 | 10 | 1 × 8 | spgemm | 0.050 | 0.293 | 1.342 | 1.684 | 211.58 | 38.85 | 1.631 | 28.90 |
+| yeast7 | 50 | 1 × 8 | fastga | 0.000 | 0.637 | 1.647 | 2.282 | 136.78 | 0.00 | 0.907 | 28.42 |
+| yeast7 | 50 | 1 × 8 | spgemm | 0.049 | 0.277 | 1.123 | 1.444 | 167.62 | 39.16 | 0.938 | 28.13 |
+| yeast7 | 100 | 1 × 8 | fastga | 0.000 | 0.701 | 1.923 | 2.619 | 109.74 | 0.00 | 1.001 | 30.52 |
+| yeast7 | 100 | 1 × 8 | spgemm | 0.048 | 0.300 | 1.264 | 1.610 | 126.79 | 39.16 | 1.066 | 31.38 |
+| primates4 | 10 | 1 × 16 | fastga | 0.000 | 1.516 | 3.613 | 5.129 | 352.27 | 0.00 | 4.514 | 51.21 |
+| primates4 | 10 | 1 × 16 | spgemm | 0.313 | 0.627 | 3.171 | 4.096 | 327.55 | 253.38 | 4.518 | 51.50 |
+| primates14 | 10 | 2 × 16 | fastga | 0.000 | 2.754 | 4.638 | 7.392 | 783.15 | 0.00 | 9.870 | 85.93 |
+| primates14 | 10 | 2 × 16 | spgemm | 0.401 | 1.126 | 2.457 | 3.965 | 747.54 | 270.13 | 9.118 | 88.60 |
 
 | Dataset | f | MPI ranks | Job | Directed seeds | Active tasks | Sorted PAF SHA-256 (first 16 hex digits) |
 |---|---:|---:|---:|---:|---:|---|
@@ -43,6 +51,18 @@ One run per cell on the same placement within each pair. Build, count and fill a
 | small6 | 100 | 2 | 62615187 | 13,930 | 52 | `e7fdfaa70b2f92ef` |
 | yeast7 | 10 | 8 | 62615188 | 307,637,546 | 28155 | `2dfb76b8f941a50f` |
 | scerevisiae8 | 10 | 8 | 62615188 | 409,651,016 | 37903 | `f0eb610ce8b742c5` |
+| yeast7 | 50 | 8 | 62617329 | 344,257,963 | 28321 | `96509422b582f251` |
+| yeast7 | 100 | 8 | 62617331 | 387,984,509 | 28322 | `48b606113c11b03f` |
+| primates4 | 10 | 16 | 62617333 | 1,117,927,570 | 17411 | `85ccec8e73e51c48` |
+| primates14 | 10 | 32 | 62617336 | 4,532,398,958 | 7126 | `759ba01fabe5a8cc` |
+
+## Interpretation
+
+Jobs 62617329 and 62617331 matched their freshly generated fixed references at yeast7 f=50 and 100 (185,710 and 332,904 PAF lines). Jobs 62617333 and 62617336 matched the fixed primates4 and primates14 f=10 references (1,547,869 and 4,578,682 lines). Each finished with Slurm exit 0:0. The earlier 12-minute small6 and 30-minute yeast sweep allocations timed out after the PASS-marked pairs reported above. Those certifications were reused. No human allocation was submitted.
+
+Across yeast7 f=10/50/100, sparse kernel time including construction was 1.56×/1.58×/1.63× faster. Both high-cutoff yeast wall times increased with the sparse kernel. On primates4 and primates14 the kernel speedups were 1.25× and 1.86×. Primates14 wall time decreased from 783 to 748 s while sampled peak node usage increased from 85.93 to 88.60 GiB. Single paired trials establish timings on these allocations; they cannot resolve small differences in wall time or RSS from I/O, cache state or dynamic scheduling. Higher-cutoff primate performance was outside this preliminary suite.
+
+Primates14 retained 49.856 GB of producer windows in aggregate (maximum 1.605 GB on one rank). Workers fetched 115.362 GB in total, including repeated halo reads, with a largest item of 0.911 GB. Replacing only the merge does little about those overlapping lifetimes. The next experiment should release producer storage before workers start and measure both the memory saved during alignment and the cost of supplying exactly the same window bytes.
 
 ## Memory attribution
 

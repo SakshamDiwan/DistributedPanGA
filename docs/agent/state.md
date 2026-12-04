@@ -1,31 +1,8 @@
 # State / handoff
 
-Last updated: load-balancing audit at main f342355 (research/sparse-matrix-foundations).
+PR #22 integrates the optional occurrence-level sparse product on f342355. The executable benchmarked was fbf494d. All scheduled pairs have matching sorted fixed-reference PAFs. See [the benchmark results](spgemm-results.md) for job IDs, cutoffs, timing and memory. The last four allocations completed with exit 0:0. No production tests needed rerunning to collect these results.
 
-## Current objective
-
-Update closed test PR #21 and the five-page sparse-matrix report for Saksham's
-pushed implementation. Production files match f342355; original dirty R3 work
-is preserved. Previous research audit is retained on a local backup branch.
-
-- Source-inspected: 8/12-base ownership, native count/fill, cost-based RMA queue,
-  giant band windows/cleanup, node-shared genome and stale-bepos endpoint fix.
-  PGA_FREQ=100 is supported; the old active-path 127-rank cap is gone.
-- Executed: 12 Python tests; current count/fill and legacy/upstream controls
-  each match 678 synthetic cases / 22,752 records with clean ASan/UBSan.
-  Current task counts/cursors and orientation bit checked. PDF exactly five
-  pages, regenerated and visually reviewed. No Slurm, MPI queue or PAF runs.
-- Memory: exact producer allocation still retains all local seeds; worker
-  item + two strand buffers, sort storage and raw giant cleanup can dominate.
-  Cost-based queue target is not a byte bound. Shared genome is per node.
-- Open: real-index/MPI/halo/cleanup/bug-fixed-FastGA PAF validation and a matched
-  f=100 memory baseline. The source is available; the named older PDF is not.
-- Follow-ups only: node sampler labels KiB/1e6 as _gb (convert before capacity
-  analysis); shipped agent/paper architecture notes remain stale. The old
-  duplicate allocation guard disappeared with shared-genome setup.
-
-**Single next action:** count/replay real f=100 groups and collect current
-producer/max-item/raw-cleanup/node peaks for the proposed 16-node placement.
+Next experiment on a separate branch: release task/block-ordered producer storage before the alignment queue, keeping complete giant halos and whole-giant cleanup. The 16-node human f=100 fit is unverified.
 
 Historical environment/results below are retained as archival context.
 
