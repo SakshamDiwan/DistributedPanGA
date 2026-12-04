@@ -30,6 +30,10 @@ One run per cell on the same placement within each pair. Build, count and fill a
 | small6 | 50 | 1 × 2 | spgemm | 0.00038 | 0.00015 | 0.00018 | 0.00070 | 109.74 | 0.06 | 0.142 | 25.37 |
 | small6 | 100 | 1 × 2 | fastga | 0.00000 | 0.00807 | 0.00805 | 0.01612 | 102.06 | 0.00 | 0.144 | 25.27 |
 | small6 | 100 | 1 × 2 | spgemm | 0.00022 | 0.00015 | 0.00018 | 0.00055 | 101.88 | 0.06 | 0.143 | 25.27 |
+| yeast7 | 10 | 1 × 8 | fastga | 0.000 | 0.572 | 1.371 | 1.940 | 249.70 | 0.00 | 0.910 | 26.61 |
+| yeast7 | 10 | 1 × 8 | spgemm | 0.048 | 0.249 | 0.949 | 1.241 | 238.25 | 37.98 | 0.890 | 27.08 |
+| scerevisiae8 | 10 | 1 × 8 | fastga | 0.000 | 0.777 | 1.960 | 2.731 | 222.32 | 0.00 | 1.379 | 28.61 |
+| scerevisiae8 | 10 | 1 × 8 | spgemm | 0.050 | 0.293 | 1.342 | 1.684 | 211.58 | 38.85 | 1.631 | 28.90 |
 
 | Dataset | f | MPI ranks | Job | Directed seeds | Active tasks | Sorted PAF SHA-256 (first 16 hex digits) |
 |---|---:|---:|---:|---:|---:|---|
@@ -37,6 +41,12 @@ One run per cell on the same placement within each pair. Build, count and fill a
 | small6 | 10 | 2 | 62614166 | 13,930 | 52 | `e7fdfaa70b2f92ef` |
 | small6 | 50 | 2 | 62615187 | 13,930 | 52 | `e7fdfaa70b2f92ef` |
 | small6 | 100 | 2 | 62615187 | 13,930 | 52 | `e7fdfaa70b2f92ef` |
+| yeast7 | 10 | 8 | 62615188 | 307,637,546 | 28155 | `2dfb76b8f941a50f` |
+| scerevisiae8 | 10 | 8 | 62615188 | 409,651,016 | 37903 | `f0eb610ce8b742c5` |
+
+## Memory attribution
+
+At f=10, yeast7's common adapter used up to 227.79 MiB per rank including the 128 MiB prefix index. The largest fetched item was 9.48 MiB, and the producer window held 9 bytes per local directed seed. Both kernels reached their highest rank RSS during alignment. The maximum recorded merge-stage RSS increased from 0.567 to 0.609 GiB with the sparse factors. The sampled node peak increased by 0.48 GiB. On scerevisiae8 the sparse factors added up to 38.85 MiB per rank, and the maximum rank RSS rose from 1.379 to 1.631 GiB. Dynamic work claims vary between runs, so attributing the entire RSS delta to factors would exceed the evidence.
 
 ## Human chr6 decision
 
