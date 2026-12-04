@@ -1,8 +1,8 @@
 # State / handoff
 
-PR #22 integrates the optional occurrence-level sparse product on f342355. The executable benchmarked was fbf494d. All scheduled pairs have matching sorted fixed-reference PAFs. See [the benchmark results](spgemm-results.md) for job IDs, cutoffs, timing and memory. The last four allocations completed with exit 0:0. No production tests needed rerunning to collect these results.
+Streaming research based on PR #22 revision 4c75a0a. [Architecture, results and reproduction](streamed-seed-groups.md). Seed-store experiment b669a81, job 62634079, two CPU nodes. Small6 file retrieval, oversize rejection and matched yeast7 f=100 RMA/file PAFs passed. Unmapping released 390–420 MiB per producer; peak node usage fell 1.53 GiB and wall time grew 2.33×. Bounded fill, oversized-band processing and human feasibility are open.
 
-Next experiment on a separate branch: release task/block-ordered producer storage before the alignment queue, keeping complete giant halos and whole-giant cleanup. The 16-node human f=100 fit is unverified.
+Next action: measure uncapped task/band and halo-expanded byte histograms at count time to size generation epochs and identify oversized items. PR #22 benchmark accounting is in [the results report](spgemm-results.md).
 
 Historical environment/results below are retained as archival context.
 

@@ -23,3 +23,35 @@ On measured primates14 f=10, B totaled 49.86 GB across two nodes and reached 1.6
 **Oversize groups.** First split batches at task boundaries, then split giant core ranges with complete halos and recalculate exact byte sizes. A single dense band plus its neighbor may exceed the budget even at minimum granularity. A correct first experiment reports the offending item and exits before allocating it. A later fallback needs externally sorted band runs and a stateful two-band traversal that preserves ordering, anti-diagonal ties, coverage, chain breaks and whole-giant cleanup. Arbitrary record pages cannot be aligned independently.
 
 **Decision criterion.** Compare fixed-reference PAFs, native seed counts, maximum worker item, worker-phase and global rank/node peaks, writeback time and fetch time. If planning remains the peak, replace the mapped fill with bounded, coalesced task/block writes after a histogram pass. Consider indexed regeneration only when measured I/O is large enough to justify retaining the adapter and repeatedly evaluating eligible partners.
+
+## Preliminary experiment on Perlmutter
+
+Job **62634079** completed in 1 min 20 s (exit 0:0), executable revision `b669a81`. Both yeast7 runs used the sparse kernel, f=100, the same two CPU nodes, four ranks per node and 64 logical CPUs per rank. RMA ran first; file retrieval ran second with a 16 MiB raw item limit. The largest item was 10,493,640 bytes. Both modes produced **387,984,509 directed seeds in 28,322 tasks** and matched all **332,904** sorted PAF rows from patched FastGA (SHA-256 prefix `48b606113c11b03f`). Both fetched 3,495,097,341 logical bytes for 3,491,860,581 producer bytes. A two-node small6 file run matched all 24 independent PAF rows. A separate small6 step with a one-byte limit rejected a 1,281-byte giant-group item before worker allocation, as expected.
+
+| Measured quantity, yeast7 | RMA | Shared file |
+|---|---:|---:|
+| Maximum process RSS, GiB | 0.886 | 0.827 |
+| Highest sampled node usage over run, GiB | 33.95 | 32.42 |
+| Highest node sample in alignment interval, GiB | 33.19 | 31.09 |
+| Maximum rank time publishing seed storage, s | <0.001 | 0.320 |
+| Maximum rank time fetching seed payloads, s | 0.101 | 2.772 |
+| End-to-end wall time including srun, s | 19.14 | 44.67 |
+
+File mode released 390.0–419.5 MiB of RSS per rank across flush/unmap. The sampled global node peak fell by **1.53 GiB (4.5%)**, and the alignment interval peak fell by 2.10 GiB. Wall time grew by **25.53 s (2.33×)**. Fetch time covers positional reads; mapped stores, writeback during fill/partition, reservation, synchronization, and filesystem contention also affect wall time. The experiment measured logical read volume; physical device I/O and cache hit rates are unknown. The default worker buffers retain high-water capacities until their existing cleanup points. A successful run establishes exact PAF equality on these fixtures. It does not certify a hard node-memory bound or equivalence for every dataset.
+
+**Next experiment.** Keep RMA as the baseline. Instrument uncapped task/band byte histograms during a count traversal of the prefix factors; include both neighboring blocks when evaluating an item. Estimate the live set for candidate bounded generation epochs and the fraction of oversized items before building another store. In this file run the largest sampled node usage already appeared at adapter/count/plan; earlier lifetime changes are necessary for a larger reduction. A direct task/block partition writer could avoid the full mapped scatter. Compare its buffered write volume and any extra product traversals against this 3.50 GB read baseline before extending to primates or human.
+
+### Reproduce
+
+From this research checkout on Perlmutter, run the following once for a new clean revision. The script takes the small6 input and both patch-matched PAF references from previous jobs; its four `PGA_*_STEM` / `PGA_*_REF` overrides accept equivalent local fixtures.
+
+```bash
+bash jobs/spgemm/stage-build.sh
+export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse HEAD)"
+cp jobs/spgemm/monitor.py "$HOME/pga-jobs/spgemm/"
+cd "$HOME/pga-jobs/spgemm"
+job=$(sbatch --parsable 05_seed_store.sbatch)
+/usr/bin/python3.11 monitor.py --output "$SCRATCH/seed-store-$job.tsv" "$job"
+```
+
+`PGA_SEED_FILE_DIR` selects an existing directory visible to every MPI rank. Rank 0 creates a unique file, all ranks open it, then rank 0 unlinks the name and reserves the extent. Rank regions are page-aligned. The read barrier follows flush/unmap, and workers close their own descriptors when done. `PGA_SEED_ITEM_BYTES` is an optional positive raw item limit in file mode. For job 62634079, shared scratch holds a root PASS marker and per-step logs under `pga-spgemm-62634079/{small6-file,small6-limit,yeast7-rma,yeast7-file}`. The `[seed-store]` lines give pre/post RSS in KiB; `[align]` gives logical fetch bytes/times. Node peaks are sampled and include background usage. Use within-job comparisons; PR #22's yeast7 allocation had a different node count and different filesystem timings.

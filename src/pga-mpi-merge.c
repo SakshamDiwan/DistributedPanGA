@@ -884,6 +884,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     int file_mode = directory && directory[0];
     MPI_Bcast(&file_mode, 1, MPI_INT, ROOT, MPI_COMM_WORLD);
     SeedSpool spool = {.fd = -1};
+    uint8 empty_region = 0;  // a valid base for zero-length local giant pieces
     int64_t item_limit = 0;
     if (file_mode) {
         if (my_rank == ROOT && getenv("PGA_SEED_ITEM_BYTES")) {
@@ -899,7 +900,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
         MPI_Bcast(&item_limit, 1, MPI_INT64_T, ROOT, MPI_COMM_WORLD);
         if (my_nseeds > INT64_MAX / seed_bytes) MPI_Abort(MPI_COMM_WORLD, 6);
         spool = seed_spool_open(directory, my_nseeds * seed_bytes, my_rank, world_size);
-        my_seeds = spool.mapping;
+        my_seeds = my_nseeds ? spool.mapping : &empty_region;
     } else if (MPI_Win_allocate((MPI_Aint) my_nseeds * seed_bytes, 1, MPI_INFO_NULL,
                                 MPI_COMM_WORLD, &my_seeds, &seed_win) != MPI_SUCCESS) {
         MPI_Abort(MPI_COMM_WORLD, 1);
