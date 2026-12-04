@@ -6,7 +6,7 @@
 #SBATCH --ntasks-per-node=2
 #SBATCH --cpus-per-task=128
 #SBATCH --exclusive
-#SBATCH --time=00:12:00
+#SBATCH --time=00:30:00
 #SBATCH --job-name=pga-correctness
 #SBATCH --output=%x.%j.log
 set -eo pipefail

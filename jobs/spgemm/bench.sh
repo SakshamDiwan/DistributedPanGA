@@ -30,6 +30,15 @@ srun --cpu-bind=cores bash -c 'echo "$SLURM_PROCID $(hostname) $(taskset -pc $$)
 benchmark() {
     local name=$1 stem=$2 f=$3 ranks=$4 gold=${5:-} n=$SLURM_JOB_NUM_NODES
     local dir="$root/$name-f$f-r$ranks" k
+    # A timed-out allocation may already have certified whole pairs. Reuse only
+    # the same build's PASS marker; a half-finished pair needs matched nodes.
+    if [[ -n ${PGA_RESUME_ROOT:-} ]]; then
+        cmp "$root/build.txt" "$PGA_RESUME_ROOT/build.txt"
+        if [[ -f "$PGA_RESUME_ROOT/${dir##*/}/PASS" ]]; then
+            echo "Reusing $PGA_RESUME_ROOT/${dir##*/}/PASS"
+            return 0
+        fi
+    fi
     mkdir "$dir"
     if [[ -z $gold ]]; then
         gold="$root/$name-f$f.reference.paf"
