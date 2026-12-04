@@ -11,10 +11,12 @@ bash jobs/spgemm/stage-build.sh
 export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse HEAD)"
 cd "$HOME/pga-jobs/spgemm"
 J1=$(sbatch --parsable 01_correctness.sbatch)
-J2=$(sbatch --parsable --dependency=afterok:$J1 --kill-on-invalid-dep=yes 02_small_bench.sbatch)
+J2=$(sbatch --parsable --qos=regular --time=01:00:00 --dependency=afterok:$J1 --kill-on-invalid-dep=yes 02_small_bench.sbatch)
 J3=$(sbatch --parsable --dependency=afterok:$J2 --kill-on-invalid-dep=yes 03_primates_bench.sbatch)
-PGA_PRIMATES=14 sbatch --nodes=2 --dependency=afterok:$J3 --kill-on-invalid-dep=yes 03_primates_bench.sbatch
+PGA_PRIMATES=14 sbatch --nodes=2 --time=01:30:00 --dependency=afterok:$J3 --kill-on-invalid-dep=yes 03_primates_bench.sbatch
 ```
+
+On an allocation timeout, set `PGA_RESUME_ROOT="$SCRATCH/pga-spgemm-<timed-out-jobid>"` for that job's retry, then reattach downstream dependencies to the successful retry. The helper checks the build manifest, reuses finished reference files, and skips only complete pairs bearing PASS markers. Include both roots when collecting metrics. A correctness mismatch requires diagnosis before the ladder can advance.
 
 The build helper creates a new directory and prints its path. For a rerun of the same revision, reuse the directory after verifying its `binary.sha256`. Git SHA, build command, compiler, module list, relevant environment, node list, rank binding, tool hashes and reference patch are kept in shared scratch. Each step has the enclosing job's walltime limit. Every pair uses the same nodes, CPU binding, ranks, GDB and converter. Each timed run launches the native kernel first. One trial gives paired observations with potential warm-cache and queue scheduling effects.
 
