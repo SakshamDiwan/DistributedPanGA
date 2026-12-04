@@ -1,0 +1,30 @@
+# Perlmutter seed-kernel comparison
+
+Build on a Perlmutter login node. The two kernels share one binary. `PGA_SEED_KERNEL` accepts `fastga` (default) or `spgemm`. `PGA_FREQ` sets the strict frequency cutoff. The production interface takes a GDB stem.
+
+```bash
+cd "$HOME/pga-build/spgemm"    # the feature checkout
+export PGA_REPO=$PWD
+/usr/bin/python3.11 -m unittest discover -s docs/agent/sparse_matrix -p 'test_*.py'
+/usr/bin/python3.11 docs/agent/sparse_matrix/c_oracle.py
+bash jobs/spgemm/stage-build.sh
+export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse HEAD)"
+cd "$HOME/pga-jobs/spgemm"
+J1=$(sbatch --parsable 01_correctness.sbatch)
+J2=$(sbatch --parsable --dependency=afterok:$J1 --kill-on-invalid-dep=yes 02_small_bench.sbatch)
+J3=$(sbatch --parsable --dependency=afterok:$J2 --kill-on-invalid-dep=yes 03_primates_bench.sbatch)
+PGA_PRIMATES=14 sbatch --nodes=2 --dependency=afterok:$J3 --kill-on-invalid-dep=yes 03_primates_bench.sbatch
+```
+
+The build helper creates a new directory and prints its path. For a rerun of the same revision, reuse the directory after verifying its `binary.sha256`. Git SHA, build command, compiler, module list, relevant environment, node list, rank binding, tool hashes and reference patch are kept in shared scratch. Each step has the enclosing job's walltime limit. Every pair uses the same nodes, CPU binding, ranks, GDB and converter. Each timed run launches the native kernel first. One trial gives paired observations with potential warm-cache and queue scheduling effects.
+
+Small6 uses the tracked six-contig generator. The scratch fixtures are yeast7, scerevisiae8, primates4-chr6 and primates14-chr6. `$HOME/FASTGA` provides FAtoGDB, GIXmake and ALNtoPAF. The separate self-alignment reference is `$HOME/pga-build/fastga-fix/FastGA`, upstream `178afcb` with all four endpoints cleared in the self-straddle branch. Use `PGA_FIXED_FASTGA` for another checkout of the same reference. Existing fixed, C-locale sorted PAFs are reused at f=10 for yeast7 and both primate fixtures. Other tested cutoffs use freshly generated references. Comparing sorted complete lines retains duplicate alignments.
+
+Inspect `$HOME/pga-jobs/spgemm/%x.%j.log`, then the per-configuration `merge.err`, `counts`, and `paf.sha256` under `$SCRATCH/pga-spgemm-<jobid>/`. A PASS marker requires a successful exit, reference and between-kernel PAF equality, and agreement on each rank's seed total and the global task count.
+
+```bash
+sacct -j "$J1,$J2,$J3" -o JobID,State,Elapsed,NNodes,NTasks,MaxRSS
+/usr/bin/python3.11 "$PGA_REPO/jobs/spgemm/metrics.py" "$SCRATCH/pga-spgemm-$J1" "$SCRATCH/pga-spgemm-$J2" "$SCRATCH/pga-spgemm-$J3"
+```
+
+The parser reports maximum rank-local times per phase, maximum same-rank sum for the kernel, requested factor capacity, maximum process VmHWM across stages, highest sampled node usage, and wall seconds around srun. Node usage includes the OS and other processes. It converts the driver's million-KiB units to GiB. FastGA has zero explicit factor bytes and uses its existing prefix cache. Sparse factor bytes exclude allocator bookkeeping and transient realloc copies. The adapter build is common to both kernels and separately timed in the existing `[pr1]` line.
