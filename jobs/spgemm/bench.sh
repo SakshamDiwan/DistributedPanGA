@@ -38,6 +38,9 @@ benchmark() {
             echo "Reusing $PGA_RESUME_ROOT/${dir##*/}/PASS"
             return 0
         fi
+        if [[ -z "$gold" && -s "$PGA_RESUME_ROOT/${dir##*/}/reference.path" ]]; then
+            gold=$(cat "$PGA_RESUME_ROOT/${dir##*/}/reference.path")
+        fi
     fi
     mkdir "$dir"
     if [[ -z $gold ]]; then

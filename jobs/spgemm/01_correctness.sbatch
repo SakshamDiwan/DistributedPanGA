@@ -12,11 +12,16 @@
 set -eo pipefail
 source "$HOME/pga-jobs/spgemm/bench.sh"
 set -u
-mkdir "$root/input"
-cd "$root/input"
-/usr/bin/python3.11 "$repo/tests/fixtures/small/gen_fixture.py" small6.fa
-FAtoGDB small6.fa
-GIXmake -T4 small6
+if [[ -n ${PGA_RESUME_ROOT:-} && -s "$PGA_RESUME_ROOT/input/small6.gix" ]]; then
+    input="$PGA_RESUME_ROOT/input"
+else
+    input="$root/input"
+    mkdir "$input"
+    cd "$input"
+    /usr/bin/python3.11 "$repo/tests/fixtures/small/gen_fixture.py" small6.fa
+    FAtoGDB small6.fa
+    GIXmake -T4 small6
+fi
 cd "$root"
-benchmark small6 "$root/input/small6" 10 1
-for f in 10 50 100; do benchmark small6 "$root/input/small6" "$f" 2; done
+benchmark small6 "$input/small6" 10 1
+for f in 10 50 100; do benchmark small6 "$input/small6" "$f" 2; done
