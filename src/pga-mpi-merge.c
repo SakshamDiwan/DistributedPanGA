@@ -762,7 +762,7 @@ static void keep_group_result(GroupResults *gr, int64_t giant, int64_t group)
         gr->raw = realloc(gr->raw, gr->raw_cap);
         if (gr->raw == NULL) MPI_Abort(MPI_COMM_WORLD, 1);
     }
-    memcpy(gr->raw + gr->raw_bytes, Group_Raw, Group_Raw_Len);
+    if (Group_Raw_Len) memcpy(gr->raw + gr->raw_bytes, Group_Raw, Group_Raw_Len);
     gr->res[gr->n].giant = giant;
     gr->res[gr->n].group = group;
     gr->res[gr->n].nlas  = Group_Raw_Nlas;
@@ -792,7 +792,7 @@ static void cleanup_giants(const GroupResults *gr, int world_size)
         int64_t hdr[4] = { gr->res[k].giant, gr->res[k].group, gr->res[k].nlas, gr->res[k].len };
         uint8 *dst = sbuf + sdisp[d] + spos[d];
         memcpy(dst, hdr, sizeof(hdr));
-        memcpy(dst + sizeof(hdr), gr->raw + gr->res[k].off, gr->res[k].len);
+        if (gr->res[k].len) memcpy(dst + sizeof(hdr), gr->raw + gr->res[k].off, gr->res[k].len);
         spos[d] += (int64_t) sizeof(hdr) + gr->res[k].len;
     }
     xchg_exchange_sizes(scount, rcount, MPI_COMM_WORLD);

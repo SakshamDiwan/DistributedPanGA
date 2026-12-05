@@ -265,8 +265,12 @@ static OneSchema *schemaLoadRecord (OneSchema *vs, OneFile *vf)
       break ;
     case 'O': // object type
     case 'D': // standard record type
-      schemaAddInfoFromLine (vs, vf, oneChar(vf,0), vf->lineType) ;
-      if (oneReadComment (vf)) vs->defnComment[vs->nDefn-1] = strdup (oneReadComment(vf)) ;
+      { int before = vs->nDefn ;
+        schemaAddInfoFromLine (vs, vf, oneChar(vf,0), vf->lineType) ;
+        // Bootstrap punctuation has no entry in defnOrder or defnComment.
+        if (vs->nDefn > before && oneReadComment (vf))
+          vs->defnComment[before] = strdup (oneReadComment(vf)) ;
+      }
       break ;
     default:
       die ("unrecognized schema line %d starting with %c", vf->line, vf->lineType) ;
