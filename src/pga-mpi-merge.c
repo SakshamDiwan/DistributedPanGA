@@ -985,7 +985,9 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     }
     free(my_counts);
     if (!epoch) free_kmer_adapter(kmer_table, payload_layout);
-    mem_stage_end(MEM_MERGE);
+    // Later epochs are inside the same alignment stage. Resetting VmHWM here
+    // would erase the preceding epoch's worker peak.
+    if (!epoch || epoch->first) mem_stage_end(MEM_MERGE);
     double t_fill = now_s() - t0;
     node_mem_mark("fill");
 
