@@ -1,6 +1,6 @@
 # State / handoff
 
-Draft PR #23 preserves PR #22 as its base. Small6, yeast and primates4 passed the fixed-reference PAF gates. Job 62693983 compared every producer range at 32/64 MiB against native; job 62694227 covered 26 empty MPI producers. The 16-node, 128-rank human planning-only job is 62693841 (ecc6efd). The projected full peak is 179.96 GiB/node. Next action is to apply the preflight and primate gates before releasing the guarded bounded human experiment. See [design and measurements](streamed-seed-groups.md).
+PR #23 is draft. Primates14 job 62691241 matched the complete fixed-reference PAF. Human planning-only 62693841 passed at 16 nodes and peaked at 69.62 GiB/node. Admission 62694423 passed. The bounded full run and PAF comparison are 62694424/62694430; 32-node SpGEMM 62692860 passed the census. Sanitizer 62695845 stopped before seeding at a negative comment index in ONElib. The local patch diverges from upstream FastGA 178afcb, ONElib.c blob 82cd5f8dcf783cd2b77f63c8b69064f661bc47d2; recheck this fix on vendor updates. Targeted MPI sanitizer retry 62710017. Next action is to collect the sanitizer and human comparison results. [Measurements](streamed-seed-groups.md)
 
 Historical environment/results below are retained as archival context.
 

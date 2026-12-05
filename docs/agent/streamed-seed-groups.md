@@ -119,3 +119,28 @@ Mixed-producer job **62694227** emitted 12 directed seeds with **26 of 32 ranks 
 ### Human packing measurement
 
 Job **62691595** ran the bounded planner from bb16ad0 on eight CPU nodes with 16 ranks per node. All 128 local seed totals matched census 62637838. At a 1 GiB producer cap it planned **102 epochs**, visited each anchor at most **twice during fill**, and measured a largest planned producer window of **1,036,894,677 bytes**. The global epoch planning phase took 258.49 s; Slurm elapsed was 5 min 40 s. The largest sampled whole-node usage was **129.89 GiB on the eight-node planning placement**. No seeds were filled and no PAF was generated. Repacking the fixed rank order onto 16 nodes, sums of individual rank maxima give a conservative upper bound of **7.30 GiB/node** for simultaneous producer payloads alone (3.70 GiB on 32 nodes). Phase-specific workspace, genome, worker sort and cleanup are additional. A full bounded human peak remains unmeasured.
+
+### Primates14 end-to-end validation
+
+Job **62691241** matched all **4,578,682** complete fixed-reference PAF rows, including multiplicity (SHA-256 `759ba01fabe5a8cc7010079038c20d247903c5bad86f82ea9c1e99127429e44e`). The saved RMA run and bounded run agreed on every producer count, 4,532,398,958 directed seeds, 7,126 tasks, 15,211 queue items, 115,362,251,521 fetched bytes and the 910,897,702-byte largest item. The 128 MiB budget packed 14 epochs, with at most three fill visits per anchor.
+
+| Primates14 f=10 on 2 nodes × 16 ranks | RMA 62617336 | Bounded 62691241 |
+|---|---:|---:|
+| Largest producer allocation, MiB | 1,530.49 | 123.67 |
+| Peak rank RSS, GiB | 9.118 | ≥8.378 |
+| Sampled node peak / increase over startup, GiB | 88.60 / 61.89 | 80.01 / 54.55 |
+| End-to-end wall, s | 747.54 | 1,050.93 |
+| Global epoch planning / count, s | 0 / 1.126 | 8.028 / 1.106 |
+| Fill including window setup / cost / split, s | 8.844 / 7.022 / 6.934 | 12.716 / 8.379 / 7.401 |
+| Queue coordination and wait / fetch, s | 35.139 / 1.396 | 92.148 / 1.542 |
+| Seed sort / alignment including sort, s | 30.585 / 424.458 | 29.184 / 524.199 |
+| Whole-giant cleanup / final sort and merge, s | 44.328 / 6.240 | 562.747 / 5.544 |
+| PAF conversion, s | 178.701 | 2.350 |
+
+The largest producer shrank 91.9%; sampled node peak fell 9.7%; wall time grew 40.6%. Cleanup includes collective waiting. Maxima can come from different ranks and overlap. One trial per configuration and the early build's between-epoch RSS reset limit attribution.
+
+### Human preflight at the full-run placement
+
+Job **62693841** passed on 16 nodes × 8 ranks in 5 min 16 s. All 128 producer totals matched the census and every epoch had identical task boundaries across ranks. It planned 102 epochs with at most two fill visits per anchor. The minimum, median and maximum of each rank's largest planned window were 816.867, 895.009 and 988.860 MiB. The largest concurrent producer payload was **7.297 GiB per node**. The largest halo-expanded worker item from the independently replayed census was 1,048,049,704 bytes; admission used this exact worker limit.
+
+The highest sampled whole-node usage in the preflight was **69.62 GiB**, during distributed sorting. The interval ending at global band aggregation peaked at 48.35 GiB, with a largest within-host increase of 0.095 GiB over index completion. This is an interval measurement including existing data and OS usage; it cannot isolate histogram allocator capacity. Preflight did not generate a PAF or allocate worker and raw alignment buffers. Admission job **62694423** passed against the **179.96 GiB/node full-run estimate**. For comparison, the materialized 32-node SpGEMM baseline (62692860) finished in 2,830.60 s, reached 424.00 GiB/node, matched the census and produced 21,625,819 PAF rows. Its sorted output supplies the full-run comparison baseline.
