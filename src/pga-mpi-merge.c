@@ -1286,9 +1286,11 @@ static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
     adapter->cumulative_count_by_prefix=NULL;
     ProductRow *rows=seed_anchor_rows(f,occ,offsets);
     if (!rows) MPI_Abort(MPI_COMM_WORLD,6);
+    if (plan_only) node_mem_mark("epoch_index");
     double start=now_s();
     prefix_band_costs(f,occ,rows,offsets,BMXPOS,MAXDAG,index,ranks,COST_CAP,cost);
     MPI_Allreduce(MPI_IN_PLACE,cost,(int)global.ntasks,MPI_DOUBLE,MPI_SUM,MPI_COMM_WORLD);
+    if (plan_only) node_mem_mark("epoch_histogram");
     task_plan_set_costs(&global,cost);
     free(cost);
     int64_t nu=global.nitems;
@@ -1332,6 +1334,14 @@ static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
                               (long long)budget,max_scans,now_s()-start);
     free(scans); free(mass);
     int64_t local_peak=0, local_seeds=0;
+    FILE *sizes=NULL;
+    if (plan_only) {
+        char path[64];
+        snprintf(path,sizeof(path),"epoch-bytes.rank%d.tsv",rank);
+        sizes=fopen(path,"w");
+        if (!sizes) MPI_Abort(MPI_COMM_WORLD,6);
+        fprintf(sizes,"epoch\tfirst_task\tend_task\tlocal_bytes\n");
+    }
     for (int64_t e=0; e<epochs; e++) {
         int64_t lo=cuts[e], hi=cuts[e+1], first=nu?units[lo].item.first:0;
         int64_t end=nu?units[hi-1].item.last+1:0;
@@ -1341,6 +1351,8 @@ static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
             if (selected>cap) MPI_Abort(MPI_COMM_WORLD,6);
             if (selected>local_peak) local_peak=selected;
             local_seeds+=selected;
+            fprintf(sizes,"%lld\t%lld\t%lld\t%lld\n",(long long)e,(long long)first,
+                    (long long)end,(long long)(selected*width));
             continue;
         }
         TaskPlan plan=global;
@@ -1355,6 +1367,7 @@ static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
         SeedEpoch epoch={plan,first,budget,counts,rows,offsets,index,e==0,e+1==epochs};
         align_with_queue(f,occ,gdb,adapter,layout,rank,ranks,&epoch,genome);
     }
+    if (sizes && (ferror(sizes) || fclose(sizes))) MPI_Abort(MPI_COMM_WORLD,6);
     if (plan_only)
         fprintf(stderr,"[epoch-plan] rank=%d seeds=%lld peak_producer_bytes=%lld\n",
                 rank,(long long)local_seeds,(long long)(local_peak*width));
