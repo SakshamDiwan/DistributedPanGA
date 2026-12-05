@@ -1264,7 +1264,7 @@ static int cmp_unit_priority(const void *x, const void *y)
 
 static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
                           KmerStreamAdapter *adapter, PayloadLayout *layout,
-                          int rank, int ranks, int64_t budget, SharedGenome *genome)
+                          int rank, int ranks, int64_t budget, int plan_only, SharedGenome *genome)
 {
     if (!f) {
         fprintf(stderr,"PGA_SEED_EPOCH_BYTES requires PGA_SEED_KERNEL=spgemm\n");
@@ -1331,9 +1331,18 @@ static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
                               "planning_s=%.3f\n",(long long)epochs,(long long)global.ntasks,
                               (long long)budget,max_scans,now_s()-start);
     free(scans); free(mass);
+    int64_t local_peak=0, local_seeds=0;
     for (int64_t e=0; e<epochs; e++) {
         int64_t lo=cuts[e], hi=cuts[e+1], first=nu?units[lo].item.first:0;
         int64_t end=nu?units[hi-1].item.last+1:0;
+        if (plan_only) {
+            int64_t selected=0;
+            for (int64_t t=first; t<end; t++) selected+=counts[task_count_index(global.tasks+t)];
+            if (selected>cap) MPI_Abort(MPI_COMM_WORLD,6);
+            if (selected>local_peak) local_peak=selected;
+            local_seeds+=selected;
+            continue;
+        }
         TaskPlan plan=global;
         plan.tasks=global.tasks+first; plan.ntasks=end-first; plan.nitems=hi-lo;
         plan.items=global.items; // overwrite the item scratch, units owns the original
@@ -1346,6 +1355,9 @@ static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
         SeedEpoch epoch={plan,first,budget,counts,rows,offsets,index,e==0,e+1==epochs};
         align_with_queue(f,occ,gdb,adapter,layout,rank,ranks,&epoch,genome);
     }
+    if (plan_only)
+        fprintf(stderr,"[epoch-plan] rank=%d seeds=%lld peak_producer_bytes=%lld\n",
+                rank,(long long)local_seeds,(long long)(local_peak*width));
     free(cuts); free(units); free(counts); free(index); free(rows); free(offsets);
     task_plan_free(&global); seed_factors_free(f); free_kmer_adapter(adapter,layout);
 }
@@ -1604,13 +1616,26 @@ int main(int argc, char *argv[])
         }
     }
     MPI_Bcast(&epoch_budget,1,MPI_INT64_T,ROOT,MPI_COMM_WORLD);
+    int plan_only=0;
+    if (my_rank==ROOT && getenv("PGA_EPOCH_PLAN_ONLY")) {
+        if (!epoch_budget || strcmp(getenv("PGA_EPOCH_PLAN_ONLY"),"1")) MPI_Abort(MPI_COMM_WORLD,6);
+        plan_only=1;
+    }
+    MPI_Bcast(&plan_only,1,MPI_INT,ROOT,MPI_COMM_WORLD);
     SharedGenome shared_genome;
     if (epoch_budget)
         align_bounded(use_product ? &factors : NULL,&occ,gdb,&kmer_table,&payload_layout,
-                      my_rank,world_size,epoch_budget,&shared_genome);
+                      my_rank,world_size,epoch_budget,plan_only,&shared_genome);
     else
         align_with_queue(use_product ? &factors : NULL,&occ,gdb,&kmer_table,&payload_layout,
                          my_rank,world_size,NULL,&shared_genome);
+    if (plan_only) {
+        if (Pair_Task_File) fclose(Pair_Task_File);
+        Close_GDB(gdb); rmdir(SORT_PATH); free(SORT_PATH);
+        free(ALGN_UNIQ); free(ALGN_PAIR); free(Perm1);
+        node_mem_finish(); MPI_Finalize();
+        return 0;
+    }
     double t_pair_search = now_s() - t0;
     Pair_Task_Hook = NULL;
     if (Pair_Task_File != NULL) fclose(Pair_Task_File);
