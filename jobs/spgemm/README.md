@@ -95,3 +95,13 @@ To estimate producer payloads after combining groups of consecutive preflight ep
 ```
 
 This uses the tested placement and every recorded per-rank epoch size. It estimates producer capacity for joined boundaries, with alignment and cleanup memory outside the calculation. A larger budget can give the planner different boundaries.
+
+For the 4 GiB candidate used in planning-only job 62716729, copy `08_epoch_plan.sbatch` to the execution directory and pass the per-producer budget in bytes:
+
+```bash
+export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse ecc6efd)"
+cp jobs/spgemm/08_epoch_plan.sbatch "$HOME/pga-jobs/spgemm/"
+(cd "$HOME/pga-jobs/spgemm" && sbatch -t 00:15:00 08_epoch_plan.sbatch 4294967296)
+```
+
+The checks are the same as for the 1 GiB plan. The script verifies the full census and placement without allocating producer windows. Existing full-alignment admission still requires the validated 1 GiB configuration.

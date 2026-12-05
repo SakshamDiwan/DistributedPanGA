@@ -14,7 +14,12 @@ module load cpu
 module unload darshan
 set -u
 export LC_ALL=C MPICH_GPU_SUPPORT_ENABLED=0 MPICH_ASYNC_PROGRESS=1 OMP_NUM_THREADS=1
-export PGA_SEED_KERNEL=spgemm PGA_FREQ=100 PGA_SEED_EPOCH_BYTES=1073741824 PGA_EPOCH_PLAN_ONLY=1
+producer_bytes=${1:-1073741824}
+if [[ ! $producer_bytes =~ ^[1-9][0-9]*$ ]]; then
+    echo "producer budget must be a positive byte count" >&2
+    exit 2
+fi
+export PGA_SEED_KERNEL=spgemm PGA_FREQ=100 PGA_SEED_EPOCH_BYTES=$producer_bytes PGA_EPOCH_PLAN_ONLY=1
 unset PGA_SEED_FILE_DIR PGA_SEED_ITEM_BYTES
 root=$SCRATCH/pga-spgemm-$SLURM_JOB_ID
 mkdir "$root"; cd "$root"
