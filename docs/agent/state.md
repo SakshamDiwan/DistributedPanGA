@@ -1,6 +1,6 @@
 # State / handoff
 
-Count-only cd63ece passed the full yeast f=100 comparison (62637825). Human census 62637838 measured 893,784,806,949 directed seeds, 10.57 TiB of producer bytes and a largest halo-expanded item of 1,048,049,704 bytes. See [the placement assessment](human-f100.md). The 16-node window allocation alone exceeds available memory. 32-node job 62653445 exited before MPI when the quota tool queried home storage. Scratch-only preflight 62692858 passed. The corrected SpGEMM/native/file jobs are 62692860/62692861/62692862. Collector 62692916 writes their terminal outcomes. Next action is to inspect its results and compare full-run peaks to the projection. PR #22 and streaming code live on separate branches.
+Human f=100 full bounded 62694424 (ecc6efd) completed in 5,113.89 s on 16 nodes, with 114.82 GiB peak/node and 23.327 GiB max rank RSS. Comparator 62694430 matched all 21,625,819 complete PAF rows to 32-node SpGEMM 62692860 (2,830.60 s, 424.00 GiB/node). Independent human FastGA f=100 gold is unavailable. Native and file controls 62692861/62692862 and collector 62692916 are pending. The materialized producer windows alone exceed the 16-node limit. Next action: collect the native/file comparison chain. [Results](human-f100.md)
 
 Historical environment/results below are retained as archival context.
 
