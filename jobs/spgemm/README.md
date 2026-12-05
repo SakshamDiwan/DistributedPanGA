@@ -79,3 +79,5 @@ sbatch --dependency=afterok:62693841:62691241:62693983:62694227 --kill-on-invali
 ```
 
 The batch job reads the live partition limit and scratch quota, checks the preflight again and enforces 32 GiB of physical memory reserve per node. The worker limit equals the measured maximum halo-expanded item. The 12-hour cap allows for the roughly 5.7-hour linear alignment estimate from primates14, epoch synchronization, cleanup, and conversion. Its maximum charge is 192 CPU node-hours. A passing count/queue check certifies scheduler demand. Exact human PAF comparison requires the corresponding completed f=100 output.
+
+For the sanitized integrated MPI check, build a clean revision with `make -B CC=cc pga-mpi-merge-asan` in the CPU module environment. Copy `tests/bin/pga-mpi-merge-asan` and the build command/revision in `build.txt` to a new shared build directory, then run `sha256sum "$PGA_SAN_BUILD/pga-mpi-merge-asan" > "$PGA_SAN_BUILD/binary.sha256"`. Submit `13_sanitize.sbatch` from the staged execution directory with `PGA_SAN_BUILD` exported. The run validates the sorted fixed-reference PAF and checks the sanitizer log.
