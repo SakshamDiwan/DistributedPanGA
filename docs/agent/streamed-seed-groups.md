@@ -258,3 +258,30 @@ The recorded 16-node preflight gives exact payloads for each producer in each of
 | 8 | 13 | 7.134 | 54.923 |
 
 This calculation models the existing boundaries joined in order. The greedy planner at a larger budget can choose different boundaries. The estimates cover seed payloads only. More live giant results and cleanup exchange buffers can grow as epochs are combined, and the queue mixes a different set of long and short items. The four-epoch primates14 result supports testing a larger human budget in planning-only mode before a new full alignment.
+
+### Matched primates14 cleanup profile
+
+Job **62711683** (e680025, 2 CPU nodes × 16 ranks, 36:06 allocation elapsed) completed all three profiled modes on the same machines. Every mode produced 4,532,398,958 directed seeds and matched all 4,578,682 corrected-reference PAF rows including duplicates. Both bounded modes matched RMA on all producer counts, 7,126 tasks, 15,211 queue items, 115,362,251,521 fetched bytes and the 910,897,702-byte largest item.
+
+| One trial per mode | SpGEMM RMA | 128 MiB | 512 MiB |
+|---|---:|---:|---:|
+| Pipeline wall, s | 503.45 | 1,046.99 | 583.93 |
+| Epochs / maximum indexed fill visits | 1 / — | 14 / 3 | 4 / 2 |
+| Largest producer, MiB | 1,530.49 | 123.67 | 493.48 |
+| Peak rank RSS, GiB | 9.615 | 8.382 | 8.384 |
+| Sampled node peak, GiB | 93.36 | 85.64 | 92.79 |
+| Largest within-host increase over startup, GiB | 58.75 | 52.45 | 62.75 |
+| Distributed sort / alignment / cleanup node peaks, GiB | 83.54 / 89.74 / 93.36 | 85.64 / 84.59 / 84.40 | 83.64 / 91.55 / 92.79 |
+| PAF conversion, max rank s | 1.44 | 2.40 | 1.80 |
+
+| Cleanup timing, mean per rank summed over epochs (s) | RMA | 128 MiB | 512 MiB |
+|---|---:|---:|---:|
+| Total cleanup wall | 21.22 | 493.59 | 67.28 |
+| Pack / size exchange / payload exchange wall | 0.045 / 15.876 / 0.158 | 0.033 / 487.991 / 0.409 | 0.040 / 61.874 / 0.238 |
+| Owner unpack, order, join and cleanup wall / thread CPU | 5.134 / 5.131 | 5.151 / 5.150 | 5.127 / 5.125 |
+| Worker arrival-skew proxy | 15.88 | 487.94 | 61.85 |
+| Maximum rank's cumulative total cleanup wall | 45.00 | 573.49 | 85.91 |
+
+The mean increase from RMA to 128 MiB was 472.37 s. Of that, **472.12 s was in the first size exchange** and 0.019 s was additional owner CPU. Timed queue work averaged 407.69, 407.97 and 408.69 s per rank, respectively. The agreement between measured exchange time and arrival skew identifies waiting for stragglers at epoch boundaries as the dominant cost. Time in an MPI call includes progress and network latency. The profiler measures local owner CPU separately from collective wall. The earlier 747.54 s RMA trial spent 178.70 s in conversion, compared with 1.44 s here, so only the matched allocation is used to compare the profiled wall times.
+
+**Tradeoff.** At 512 MiB, wall was 16.0% above matched RMA and 44.2% below 128 MiB. Its absolute node peak was within 0.6 GiB of RMA and its maximum increase over startup was higher. At 128 MiB, node peak fell 8.3% but wall more than doubled; distributed sorting already reached 85.64 GiB. Neither setting achieved both near-RMA runtime and a substantial reduction in total peak for primates14. For this dataset RMA is preferable when memory fits comfortably. For human f=100 on 16 nodes, bounded storage enabled the measured full run. A further budget sweep on primates14 cannot remove the distributed-sort floor. The next scheduling experiment should test whether predicted heavy items can be spread across the same number of memory-bounded epochs to shorten the tail. Preserve complete units, halo ranges and the existing limit on anchor visits, and validate before any human rerun.
