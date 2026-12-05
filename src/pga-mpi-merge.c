@@ -1099,6 +1099,24 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
             my_item_entries[2*i+1] = (bo[queue[i].kf1 + 1] - bo[queue[i].kf0]) * seed_bytes;
         }
     }
+    // Test-only exact range catalog. Normalize away epoch and file base offsets.
+    if (getenv("PGA_TRACE_QUEUE_RANGES") && !strcmp(getenv("PGA_TRACE_QUEUE_RANGES"),"1")) {
+        char path[64];
+        snprintf(path,sizeof(path),"queue-ranges.rank%d.tsv",my_rank);
+        FILE *trace=fopen(path,epoch && !epoch->first ? "a" : "w");
+        if (!trace) MPI_Abort(MPI_COMM_WORLD,6);
+        for (int64_t i=0; i<nqueue; i++) {
+            const QItem *q=queue+i;
+            const int64_t base=epoch ? epoch->first_task : 0;
+            fprintf(trace,"%lld\t%lld\t%d\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\n",
+                    (long long)(base+q->first),(long long)(base+q->last),q->giant>=0,
+                    (long long)q->group,(long long)q->lo,(long long)q->hi,
+                    (long long)q->kf0,(long long)q->kf1,
+                    (long long)(my_item_entries[2*i]-task_seed_off[q->first]*seed_bytes),
+                    (long long)my_item_entries[2*i+1]);
+        }
+        if (ferror(trace) || fclose(trace)) MPI_Abort(MPI_COMM_WORLD,6);
+    }
     if (file_mode) {
         for (int64_t i = 0; i < nqueue; i++) my_item_entries[2*i] += spool.base;
     }
