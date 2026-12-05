@@ -1,6 +1,6 @@
 # State / handoff
 
-PR #23 is draft. Primates14 job 62691241 matched the complete fixed-reference PAF. Human planning-only 62693841 passed at 16 nodes and peaked at 69.62 GiB/node. Admission 62694423 passed. The bounded full run and PAF comparison are 62694424/62694430; 32-node SpGEMM 62692860 passed the census. Sanitizer 62695845 stopped before seeding at a negative comment index in ONElib. The local patch diverges from upstream FastGA 178afcb, ONElib.c blob 82cd5f8dcf783cd2b77f63c8b69064f661bc47d2; recheck this fix on vendor updates. Targeted MPI sanitizer retry 62710017. Next action is to collect the sanitizer and human comparison results. [Measurements](streamed-seed-groups.md)
+PR #23 is draft. Primates14 62691241 matched all 4,578,682 fixed-reference rows. Mean cleanup grew 473 s, tracking cumulative queue-arrival skew. Matched profiling job 62711683 tests a 512 MiB budget and records collective wall and local CPU. Human preflight 62693841 and admission 62694423 passed; full 62694424 and comparison 62694430 are outstanding. The 32-node RMA result 62692860 has 21,625,819 rows. ASan/UBSan job 62710156 passed small6. Both ONE parser guards are isolated in vendor-only commit fa7ebea (PR #24, FastGA 178afcb / ONElib.c 82cd5f8). Independent valid-schema assertions passed for upstream and guarded code. Next action: collect the full human PAF comparison, vendor comparison 62711840 and primate profile. [Measurements](streamed-seed-groups.md)
 
 Historical environment/results below are retained as archival context.
 

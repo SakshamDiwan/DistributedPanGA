@@ -150,3 +150,30 @@ The highest sampled whole-node usage in the preflight was **69.62 GiB**, during 
 Jobs **62695845** and **62710017** stopped during GDB schema loading. Both were real UBSan findings before seed generation. Punctuation records do not append to the vendored ONE schema definition order, so saving a comment at `nDefn−1` could address index −1. The first fix ties the comment to an actual appended definition. The next diagnostic was a zero-field memcpy with a null destination. The parser now skips that copy. Empty giant-group payload copies are guarded, while their order and headers are retained. The vendor base is FastGA 178afcb, `ONElib.c` Git blob 82cd5f8dcf783cd2b77f63c8b69064f661bc47d2.
 
 Patched executable **92e64ae** (job **62710156**, 2 ranks, 32 KiB epochs) finished with exit 0:0, matched all 24 independent small6 f=10 PAF rows and produced no ASan/UBSan diagnostics. The gate checks the entire log for recoverable UBSan diagnostics as well as requiring a successful process exit. The existing packed-record alignment exemption and disabled MPI leak detection apply. The scientific human and primate trials used the revisions recorded in their build manifests; the sanitizer fixes were validated on small6.
+
+### Where the primates14 slowdown occurs
+
+Each epoch has its own dynamic queue. A rank that finishes the last item it can claim enters whole-giant cleanup while a peer can still be aligning a large item. The first collective in cleanup exchanges per-destination payload sizes. The original `clean_s` measures wall time from just before packing to just after cleanup returns. It includes this collective, payload exchange, owner-side work and frees. There is no entry barrier.
+
+| Across epochs, seconds | RMA 62617336 | 128 MiB 62691241 |
+|---|---:|---:|
+| Mean cumulative timed worker service per rank | 410.32 | 408.85 |
+| Sum of slowest worker service in each epoch | 425.39 | 896.88 |
+| Mean arrival-skew proxy (difference above) | 15.07 | 488.03 |
+| Mean cumulative observed cleanup wall | 20.75 | 493.70 |
+| Largest cumulative observed cleanup wall on one rank | 44.33 | 562.75 |
+
+Service includes claim, locate, fetch and alignment. The proxy omits uninstrumented gaps, including window unlocks. The increase in average cleanup (+472.95 s) tracks the increase in this proxy (+472.96 s). The cost of waiting for stragglers recurs at each epoch boundary. These logs support that explanation but cannot partition MPI wait and owner CPU directly. End-to-end timings also include a 176 s difference in PAF conversion between allocations.
+
+| Sampled whole-node peak by interval, GiB | RMA | 128 MiB |
+|---|---:|---:|
+| Distributed sort | 88.60 | 77.53 |
+| Seed fill | 68.76 | 76.68 |
+| Alignment | 84.02 | 80.01 |
+| Giant cleanup | 86.21 | 79.54 |
+
+Sort already approaches the bounded peak before any seed window exists. The largest local exchange staging capacity was 1.60 GiB in either run. During bounded alignment, retained adapter payloads totaled 29.27 GiB and factors 8.21 GiB across the 32 ranks. The shared genome and reverse complement cost 5.26 GB per node. A worker could fetch a 0.85 GiB item and its observed per-rank sort-array high-water was up to 0.85 GiB. These capacities have different lifetimes and cannot be added to obtain RSS. This explains why the 91.9% producer reduction yielded a 9.7% reduction in sampled whole-node peak for primates14.
+
+Job **62711683** runs the same placement and binary (e680025) with RMA, 128 MiB and 512 MiB. Optional `PGA_PROFILE_CLEANUP=1` records wall time in packing, size exchange, payload exchange (including receive setup), and owner work before freeing buffers. It also measures calling-thread CPU for packing and owner work. It adds no MPI synchronization. The 512 MiB trial tests whether fewer queue tails can recover time within the measured sort-stage memory floor. Each mode must match the complete fixed PAF; each bounded mode must match local producer counts, scheduler totals and halo metrics.
+
+For an eventual automatic selector, use exact placed producer counts and stage-specific worker, genome, sort and cleanup memory plus reserve. Native RMA is the candidate when that model comfortably fits; otherwise preflight the bounded budgets and choose the largest validated budget that fits. No automatic selection was enabled. A budget that reduces producer capacity can still increase total node usage, as observed on primates4.
