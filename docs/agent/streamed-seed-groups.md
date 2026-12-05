@@ -216,3 +216,16 @@ Bounded job **62694424** (ecc6efd, 16 CPU nodes × 8 ranks) completed all 102 ep
 The 16-node peak was 65.14 GiB below its projection. It occurred during alignment and cleanup. The distributed-sort interval peaked at 72.48 GiB. Summing distinct host high-water marks gives 1,802.64 GiB over 16 hosts versus 13,171.86 GiB over 32 hosts. These are upper bounds on the peak of simultaneous sampled usage; no synchronized cluster-wide RSS was measured. The per-node peak fell 72.9% with 80.7% longer wall time. Node placement and storage changed together, so this comparison does not isolate the causal effect of streaming. Timers overlap and report maximum per-rank sums across epochs, except for rank-zero global epoch planning. Within the bounded run, the mean rank cleanup wall was 1,833.76 s and the arrival-skew proxy was 1,827.78 s.
 
 Comparison job **62694430** verified the full sorted PAFs byte for byte (3,109,670,955 bytes, **21,625,819 rows**, SHA-256 `9b6cbe20302c2cd293c113c31b5cde2e012029d91ae8ffab112778c4b9c2a5f7`). Both full runs have their PASS marker and the comparator has `paf-match`. This establishes bounded versus materialized SpGEMM equality at f=100. The archived independent human FastGA reference is f=10. At collection time native RMA 62692861 and file-backed 62692862 were pending, with collector 62692916.
+
+### Human producer budget sensitivity
+
+The recorded 16-node preflight gives exact payloads for each producer in each of the 102 epochs. Summing consecutive sets of these epochs preserves the original scheduler units and gives the following producer capacity estimates. Host sums use eight ranks per node in the tested block placement.
+
+| Consecutive epochs combined | Resulting epochs | Largest producer, GiB/rank | Concurrent producer payload, GiB/node |
+|---:|---:|---:|---:|
+| 1 (executed) | 102 | 0.966 | 7.297 |
+| 2 | 51 | 1.846 | 14.081 |
+| 4 | 26 | 3.638 | 27.861 |
+| 8 | 13 | 7.134 | 54.923 |
+
+This calculation models the existing boundaries joined in order. The greedy planner at a larger budget can choose different boundaries. The estimates cover seed payloads only. More live giant results and cleanup exchange buffers can grow as epochs are combined, and the queue mixes a different set of long and short items. These are candidate budgets for a planning-only study after the matched primates14 timing results.

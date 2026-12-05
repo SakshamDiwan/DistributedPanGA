@@ -87,3 +87,11 @@ For the sanitized integrated MPI check, build a clean revision with `make -B CC=
 `14_onelib_ab.sbatch` builds two standalone FastGA/ALNtoPAF pairs from a git archive of upstream 178afcb. Only one pair receives the guarded ONE file from the dedicated vendor commit. The job compares new small6 and yeast7 alignments, verifies both converters on archived unmodified primate alignments, then counts exact multiset differences against retained bounded outputs. All results and binary hashes stay in the job directory. It requires a local upstream clone and the vendor branch, which can be specified with `PGA_FASTGA_SOURCE` and `PGA_VENDOR_REPO`.
 
 To reproduce job 62711683, stage the profiling build, copy `check_epochs.py` and submit `15_profile_primates14.sbatch` from the execution directory with `PGA_BUILD` exported. The allocation runs three profiled modes on the same two nodes and verifies every full PAF. Run `python3 jobs/spgemm/epoch_profile.py RUN_DIR ...` for queue skew estimates, per-collective and CPU timings when available, and stage memory. Use `epoch_metrics.py` for wall time, rank RSS, node peak and producer capacity.
+
+To estimate producer payloads after combining groups of consecutive preflight epochs, run:
+
+```bash
+/usr/bin/python3.11 jobs/spgemm/plan_report.py "$SCRATCH/pga-spgemm-62693841" --group 1 2 4 8
+```
+
+This uses the tested placement and every recorded per-rank epoch size. It estimates producer capacity for joined boundaries, with alignment and cleanup memory outside the calculation. A larger budget can give the planner different boundaries.
