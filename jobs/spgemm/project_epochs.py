@@ -11,7 +11,7 @@ def fields(log, tag):
             if line.startswith("[" + tag + "]")]
 
 
-def project(path, budget):
+def project(path, budget, emit=True):
     log = path.read_text()
     result, = fields(log,"feasibility")
     producers = fields(log,"producer")
@@ -33,13 +33,18 @@ def project(path, budget):
                48*owner,24*owner+largest*int(result["seed_width"]))
     # An epoch's owner mapping differs only by a cyclic shift of task index.
     # Any epoch therefore receives at most the largest all-task owner volume.
+    placement = {}
     for nodes in (16,32):
         rpn, rem=divmod(len(entries),nodes)
         if rem:
             raise ValueError("unequal block placement")
         live = os_mem+genome+16*GIB+rpn*(rss+rows+budget+worker+hist+2*GIB)
-        print(f"nodes={nodes} epoch_gib={budget/GIB:.3f} worker_gib={worker/GIB:.3f} "
+        placement[nodes] = live/GIB
+        if emit:
+            print(f"nodes={nodes} epoch_gib={budget/GIB:.3f} worker_gib={worker/GIB:.3f} "
               f"index_gib<={rows/GIB:.3f} histogram_gib<={hist/GIB:.3f} estimated_node_gib={live/GIB:.2f}")
+
+    return placement
 
 
 if __name__=="__main__":
