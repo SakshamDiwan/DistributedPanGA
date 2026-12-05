@@ -16,3 +16,17 @@ gcc -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Ilib \
 ```
 
 Job 62710156 passed the complete two-rank bounded small6 MPI path with the guards and matched all 24 fixed-reference PAF rows. That comparator has a separately documented historical self-alignment correction. Agreement with it alone cannot certify equality to pristine FastGA.
+
+
+### Independent FastGA comparison
+
+Job **62711840** (one CPU node, 1 min 49 s) built standalone FastGA and ALNtoPAF twice with GCC 14.3.0 and the upstream Makefile. Both builds used a git archive of upstream 178afcbba2f79abc1686e3bd2b8a916969467e83. The only source difference in the second build was ONElib.c from fa7ebea. Fresh complete alignments and conversions were byte-identical after sorting on small6 and yeast7. For the two larger fixtures, both new converters independently read the archived original alignments from 59709627 and matched the original PAF multisets. The original PAF file hashes also match the fixture manifests.
+
+| Dataset | f | Pristine FastGA rows | Bounded rows | Pristine only | Bounded only |
+|---|---:|---:|---:|---:|---:|
+| small6 | 10 | 24 | 24 | 0 | 0 |
+| yeast7 | 100 | 332,904 | 332,904 | 0 | 0 |
+| primates4 | 10 | 1,547,485 | 1,547,869 | 218 | 602 |
+| primates14 | 10 | 4,577,556 | 4,578,682 | 528 | 1,654 |
+
+Counts include duplicates and every PAF field (`LC_ALL=C`, `comm -23/-13`). The primate bounded outputs predate both parser guards. They match the independent reference built with the existing self-straddle coordinate correction in FastGA.c. The differences above therefore predate the vendor change. This experiment reran standalone alignment on small6 and yeast7 and reused archived standalone alignments on primates. No independent human f=100 PAF is available. Full hashes, binaries and build commands are preserved in `$SCRATCH/pga-spgemm-62711840`. The first attempt (62711531) stopped in pristine FastGA at FastGA.c:5082 while indexing the contig permutation after padding small6 to 16 threads. The successful job used two threads for small6 and eight for yeast7. [Reproduction script](https://github.com/SakshamDiwan/DistributedPanGA/blob/research/streamed-seed-groups/jobs/spgemm/14_onelib_ab.sbatch)
