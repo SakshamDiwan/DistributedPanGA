@@ -88,3 +88,28 @@ Recompute with `python3 jobs/spgemm/project_epochs.py "$SCRATCH/pga-spgemm-62637
 The 32 MiB run cut maximum producer storage by **92.5%** and took 3.02 s longer than RMA. The 64 MiB run reduced measured peak rank RSS by **25.6%** versus RMA. Absolute whole-node samples include other system use. The increase column takes the maximum of each host's peak minus its own startup sample. The 32 MiB executable reset process high-water accounting between epochs; its reported rank RSS is a lower bound. The 64 MiB executable preserves the full high-water mark. Each cell is one trial; allocation and cache differences affect time and sampled memory.
 
 All four runs produced 387,984,509 seeds and all 332,904 independently validated sorted PAF rows. The epoch runs reproduced every producer count, 28,322 tasks, 37 giants, 5,074 blocks, 4,646 queue items, 3,495,097,341 fetch bytes and the 10,493,640-byte largest item. Each anchor participated in at most two fill epochs. The global planning pass took 1.92 s (32 MiB) and 1.89 s (64 MiB). Small6 at 2 ranks matched all 24 fixed-reference rows and 13,930 seeds in two epochs with a largest producer window of 29,582 bytes; it took 2.15 s versus 1.64 s for the saved file run. Job 62691468 also passed empty f=2 output, explicit rejection of a one-byte producer or worker budget, and fixed-reference default/file smoke tests. A separate ASan/UBSan test split the tasks at varying offsets and matched all 27,456 exact wire records over 682 synthetic cases. Use `jobs/spgemm/epoch_metrics.py RUN_DIR ...` for the table rows.
+
+### Exact producer ranges and primates4
+
+Yeast7 f=50 job **62693983** compared all ten integer fields of every published range, separately on each of eight producers, after removing the epoch base offset. The fields identify global first/last task, giant status/group, core-band limits, halo block limits, relative byte offset and length. All 4,716 items per producer matched native FastGA for both budgets, including 153 giant windows per producer. All three outputs matched all 185,710 fixed-reference PAF rows. This complements the sanitizer test of the actual emitted wire bytes.
+
+| Yeast7 f=50 | Epochs | Max fill visits/anchor | Producer MiB | Peak rank / node GiB | Wall s |
+|---|---:|---:|---:|---:|---:|
+| Native FastGA RMA | 1 | — | 371.39 | 0.827 / 28.99 | 16.65 |
+| SpGEMM, 32 MiB | 12 | 2 | 31.66 | 0.611 / 28.23 | 18.16 |
+| SpGEMM, 64 MiB | 6 | 2 | 63.08 | 0.661 / 28.51 | 16.69 |
+
+Primates4 f=10 job **62691240** matched the fixed reference (1,547,869 rows), every producer count, and the saved native queue metrics (1,117,927,570 seeds, 17,411 tasks, 9,442 items, 18,713,773,903 halo-inclusive bytes, largest item 495,559,812 bytes). At 16 ranks on one node the 128 MiB budget produced seven epochs and at most two fill visits per anchor. The producer high-water mark dropped from 739.59 to 121.30 MiB. Sampled peak node usage **increased** from 51.50 to 54.65 GiB (host-start increments 25.84 and 29.75 GiB). Maximum reported rank RSS was 4.518 and ≥4.520 GiB respectively; job 62691240 used the pre-accounting-fix build. These single trials ran in separate allocations.
+
+| Primates4 phase, seconds | RMA SpGEMM 62617333 | Bounded SpGEMM 62691240 |
+|---|---:|---:|
+| Wall including launch/conversion | 327.55 | 84.13 |
+| Factor build / seed count | 0.313 / 0.627 | 0.329 / 0.648 |
+| Global epoch planning / fill | 0 / 3.187 | 5.773 / 4.175 |
+| Window costs / split | 2.691 / 3.033 | 3.168 / 3.302 |
+| Queue publication, claims and waits / fetch | 6.714 / 0.762 | 3.072 / 0.972 |
+| Seed sort / alignment including sort | 8.275 / 43.168 | 9.750 / 47.441 |
+| Giant cleanup / final sort and merge | 1.725 / 4.300 | 17.299 / 0.232 |
+| PAF conversion | 200.363 | 0.254 |
+
+Stage times are maxima after summing each rank's epochs. Sorting is contained in alignment. Global epoch planning is rank zero's elapsed time. These columns cannot be summed to reconstruct wall time. The conversion difference dominates this wall comparison; the measured alignment and cleanup phases were slower with epochs. Reproduce stage accounting with `jobs/spgemm/epoch_stages.py RUN_DIR ...`.
