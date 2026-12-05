@@ -1,6 +1,6 @@
 # State / handoff
 
-PR #22 was reviewed against main f342355. Job 62637239 tested d193d60 at 1/2/4 MPI ranks and matched the independent small6 reference for both kernels. The unit suite and sanitized seed oracle passed. Performance and larger fixed-reference comparisons are in [the benchmark results](spgemm-results.md). Human f=100 placement and file-backed storage are being evaluated on separate research branches. Next action on this branch is code review.
+Draft PR #23 preserves PR #22 as its base. Small6, yeast and primates4 passed the fixed-reference PAF gates. Job 62693983 compared every producer range at 32/64 MiB against native; job 62694227 covered 26 empty MPI producers. The 16-node, 128-rank human planning-only job is 62693841 (ecc6efd). The projected full peak is 179.96 GiB/node. Next action is to apply the preflight and primate gates before releasing the guarded bounded human experiment. See [design and measurements](streamed-seed-groups.md).
 
 Historical environment/results below are retained as archival context.
 

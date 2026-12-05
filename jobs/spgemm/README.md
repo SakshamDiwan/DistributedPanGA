@@ -44,3 +44,38 @@ cp "$PGA_REPO/jobs/spgemm/monitor.py" "$HOME/pga-jobs/spgemm/"
 ```
 
 For the focused pre-review regression, build the binary, copy `06_review.sbatch` to the execution directory and submit it there with `sbatch 06_review.sbatch`. Set `PGA_REPO` to the built feature checkout. Optional `PGA_STREAM_REPO` adds file-backed and empty-output cases from a separately built research checkout. The script accepts `PGA_SMALL_STEM` and `PGA_SMALL_REF` for alternate paths to the small6 fixture and its fixed f=10 reference.
+
+### Bounded producer experiment
+
+On `research/streamed-seed-groups`, `PGA_SEED_KERNEL=spgemm PGA_SEED_EPOCH_BYTES=<bytes>` selects a per-rank seed window limit. `PGA_SEED_ITEM_BYTES` separately limits the raw worker item, including halos (default 256 MiB in epoch mode). An indivisible scheduler unit, excessive anchor replay or an oversize worker item fails explicitly. The fixed producer budget covers seed payloads; the adapter, anchor index, planning histograms and worker workspace are additional allocations.
+
+```bash
+bash jobs/spgemm/stage-build.sh
+export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse HEAD)"
+cp jobs/spgemm/check_epochs.py "$HOME/pga-jobs/spgemm/"
+cd "$HOME/pga-jobs/spgemm"
+f=$(sbatch --parsable 07_bounded.sbatch fixtures)
+p=$(sbatch --parsable -q regular -N1 --ntasks-per-node=16 -c16 -t 00:45:00 --dependency=afterok:$f --kill-on-invalid-dep=yes 07_bounded.sbatch primates4)
+sbatch -q regular -N2 --ntasks-per-node=16 -c16 -t 01:00:00 --dependency=afterok:$p --kill-on-invalid-dep=yes 07_bounded.sbatch primates14
+```
+
+The fixture and primate gates require byte-identical sorted patched-reference PAFs, equal per-producer totals, task/giant/block/item counts, halo fetch volume and maximum item size, and compliance with the epoch payload budget. Each baseline uses the same dataset, cutoff and rank count. Job 62634079 provides two-node yeast RMA/file controls. The trials use separate allocations, so sampled whole-node memory includes varying OS usage.
+
+For exact core/halo and producer offset/length comparisons, stage a build with `PGA_TRACE_QUEUE_RANGES` support (5f02471 or later) and submit `09_exact_ranges.sbatch` or `11_empty_producers.sbatch`. Diagnostics are opt-in and write one catalog per rank. The 16-node `08_epoch_plan.sbatch` uses 128 ranks and a 1 GiB producer budget. It checks every rank/epoch against the validated census, writes `epoch-bytes.rank*.tsv`, and never enters alignment. Use `plan_report.py PLAN_DIR` to read the measured memory intervals and the planned byte distribution.
+
+The full human job requires a successful 16-node preflight using the same executable. Stage the helpers from the controls commit and submit from the execution directory:
+
+```bash
+export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse ecc6efd)"
+export PGA_PLAN_DIR="$SCRATCH/pga-spgemm-62693841"
+export PGA_32_DIR="$SCRATCH/pga-spgemm-62692860"
+controls=$(git rev-parse 5bf1ef7)
+mkdir -p "$SCRATCH/pga-epoch-controls-$controls"
+git archive "$controls" jobs/spgemm | tar -x -C "$SCRATCH/pga-epoch-controls-$controls"
+export PGA_CONTROLS="$SCRATCH/pga-epoch-controls-$controls/jobs/spgemm"
+cd "$HOME/pga-jobs/spgemm"
+/usr/bin/python3.11 "$PGA_CONTROLS/check_human_epochs.py" "$PGA_PLAN_DIR" "$SCRATCH/pga-spgemm-62637838/merge.err" --ceiling-mib 487802
+sbatch --dependency=afterok:62693841:62691241:62693983:62694227 --kill-on-invalid-dep=yes 10_human_bounded.sbatch
+```
+
+The batch job reads the live partition limit and scratch quota, checks the preflight again and enforces 32 GiB of physical memory reserve per node. The worker limit equals the measured maximum halo-expanded item. The 12-hour cap allows for the roughly 5.7-hour linear alignment estimate from primates14, epoch synchronization, cleanup, and conversion. Its maximum charge is 192 CPU node-hours. A passing count/queue check certifies scheduler demand. Exact human PAF comparison requires the corresponding completed f=100 output.

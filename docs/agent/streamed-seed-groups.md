@@ -1,0 +1,117 @@
+# Serving complete alignment windows from shared scratch
+
+## Exact unit of work
+
+A seed addresses a directed (orientation, anchor contig, partner contig) task. In `pga-mpi-merge.c`, `compute_window_costs` combines producer histograms and caps each band's contribution at 30 for scheduling. `split_giants` uses true local counts to partition each giant into a stable sequence of blocks. `build_queue` assigns a group the windows whose **first** band lies in its closed core range. Its byte range on every producer includes the preceding and following block where present. Ordinary batches contain whole tasks.
+
+The neighbor blocks matter. In `fastga_pipeline.c:align_contigs`, the current band and its successor are traversed together, merging anti-diagonal positions. The preceding context influences the `new || aux` decision. Cutting individual bands into independent alignments can change chains at a boundary. Workers concatenate fragments from **all** producers, run the existing per-strand reimport and full-record sort, and restrict giant output by the core range. `cleanup_giants` routes raw results to giant % ranks, orders them by group and executes FastGA step 6 once over the entire giant. Preserve that operation, including empty groups and duplicates.
+
+## Memory and work
+
+Let B be the producer's native seed bytes, A the occurrence adapter, F the prefix factors, W the largest halo-expanded item handled by a worker, s the wire width and h the sort width. Original fill requires A + F + B plus task counts. Planning overlaps B with band metadata and a temporary as large as the producer's largest giant task. During alignment the main seed buffers occupy roughly B + 3W + h × (largest one-strand seed count). Capacities persist across items. Shared genome pages, raw alignments, collective cleanup buffers and MPI allocations add separate terms. Node peaks require concurrent-rank measurements.
+
+| Supply method | Producer lifetime | Work and traffic |
+|---|---|---|
+| Current RMA | B resident through global cleanup and final alignment-file merge | One generation count/fill pair. RMA reads include replicated halos. |
+| Shared-file experiment | Back task-ordered fill with a shared file, keep its mapping through block partitioning, flush and unmap before item claims | Existing pass order and counts. Disjoint producer ranges share one file. Each worker reads exactly the published ranges with positional reads. Writeback, page cache and small random reads may dominate. |
+| Regenerate from factors | Retain A + F and an index of candidate anchors/prefixes. Drop B entirely. | A planning traversal must derive uncapped counts and band/block demand. Unindexed per-item replay visits every rank's candidates for every item. A viable design groups requests by task range and epoch, batches rank-to-rank responses, and applies the same band transform/halo filter. Dynamic independent workers cannot invoke an unmatched collective; use a progress service or synchronized epochs with backpressure. |
+
+The file experiment isolates worker-phase residency. Its mapped fill can still touch all B bytes. Unmapping releases process mappings; the filesystem may retain reclaimable pages. The worker reuses one item buffer and the existing strand/sort capacities. A byte ceiling on the raw item guards intake only. Before promising a hard process limit, budget strand/sort space, band planning and cleanup independently.
+
+On measured primates14 f=10, B totaled 49.86 GB across two nodes and reached 1.60 GB on one rank. W reached 0.91 GB. A file service would see 115.36 GB of logical reads (2.31× output volume) plus initial writes and block reordering. On yeast7 f=100 the analogous values are 3.49 GB output, 0.44 GB maximum producer, 10.49 MB maximum item and 3.50 GB fetched. These are logical volumes from PR #22, not device bandwidth measurements.
+
+**Oversize groups.** First split batches at task boundaries, then split giant core ranges with complete halos and recalculate exact byte sizes. A single dense band plus its neighbor may exceed the budget even at minimum granularity. A correct first experiment reports the offending item and exits before allocating it. A later fallback needs externally sorted band runs and a stateful two-band traversal that preserves ordering, anti-diagonal ties, coverage, chain breaks and whole-giant cleanup. Arbitrary record pages cannot be aligned independently.
+
+**Decision criterion.** Compare fixed-reference PAFs, native seed counts, maximum worker item, worker-phase and global rank/node peaks, writeback time and fetch time. If planning remains the peak, replace the mapped fill with bounded, coalesced task/block writes after a histogram pass. Consider indexed regeneration only when measured I/O is large enough to justify retaining the adapter and repeatedly evaluating eligible partners.
+
+## Preliminary experiment on Perlmutter
+
+Job **62634079** completed in 1 min 20 s (exit 0:0), executable revision `b669a81`. Both yeast7 runs used the sparse kernel, f=100, the same two CPU nodes, four ranks per node and 64 logical CPUs per rank. RMA ran first; file retrieval ran second with a 16 MiB raw item limit. The largest item was 10,493,640 bytes. Both modes produced **387,984,509 directed seeds in 28,322 tasks** and matched all **332,904** sorted PAF rows from patched FastGA (SHA-256 prefix `48b606113c11b03f`). Both fetched 3,495,097,341 logical bytes for 3,491,860,581 producer bytes. A two-node small6 file run matched all 24 independent PAF rows. A separate small6 step with a one-byte limit rejected a 1,281-byte giant-group item before worker allocation, as expected.
+
+| Measured quantity, yeast7 | RMA | Shared file |
+|---|---:|---:|
+| Maximum process RSS, GiB | 0.886 | 0.827 |
+| Highest sampled node usage over run, GiB | 33.95 | 32.42 |
+| Highest node sample in alignment interval, GiB | 33.19 | 31.09 |
+| Maximum rank time publishing seed storage, s | <0.001 | 0.320 |
+| Maximum rank time fetching seed payloads, s | 0.101 | 2.772 |
+| End-to-end wall time including srun, s | 19.14 | 44.67 |
+
+File mode released 390.0–419.5 MiB of RSS per rank across flush/unmap. The sampled global node peak fell by **1.53 GiB (4.5%)**, and the alignment interval peak fell by 2.10 GiB. Wall time grew by **25.53 s (2.33×)**. Fetch time covers positional reads; mapped stores, writeback during fill/partition, reservation, synchronization, and filesystem contention also affect wall time. The experiment measured logical read volume; physical device I/O and cache hit rates are unknown. The default worker buffers retain high-water capacities until their existing cleanup points. A successful run establishes exact PAF equality on these fixtures. It does not certify a hard node-memory bound or equivalence for every dataset.
+
+**Next experiment.** Keep RMA as the baseline. Instrument uncapped task/band byte histograms during a count traversal of the prefix factors; include both neighboring blocks when evaluating an item. Estimate the live set for candidate bounded generation epochs and the fraction of oversized items before building another store. In this file run the largest sampled node usage already appeared at adapter/count/plan; earlier lifetime changes are necessary for a larger reduction. A direct task/block partition writer could avoid the full mapped scatter. Compare its buffered write volume and any extra product traversals against this 3.50 GB read baseline before extending to primates or human.
+
+### Reproduce
+
+From this research checkout on Perlmutter, run the following once for a new clean revision. The script takes the small6 input and both patch-matched PAF references from previous jobs; its four `PGA_*_STEM` / `PGA_*_REF` overrides accept equivalent local fixtures.
+
+```bash
+bash jobs/spgemm/stage-build.sh
+export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse HEAD)"
+cp jobs/spgemm/monitor.py "$HOME/pga-jobs/spgemm/"
+cd "$HOME/pga-jobs/spgemm"
+job=$(sbatch --parsable 05_seed_store.sbatch)
+/usr/bin/python3.11 monitor.py --output "$SCRATCH/seed-store-$job.tsv" "$job"
+```
+
+`PGA_SEED_FILE_DIR` selects an existing directory visible to every MPI rank. Rank 0 creates a unique file, all ranks open it, then rank 0 unlinks the name and reserves the extent. Rank regions are page-aligned. The read barrier follows flush/unmap, and workers close their own descriptors when done. `PGA_SEED_ITEM_BYTES` is an optional positive raw item limit in file mode. For job 62634079, shared scratch holds a root PASS marker and per-step logs under `pga-spgemm-62634079/{small6-file,small6-limit,yeast7-rma,yeast7-file}`. The `[seed-store]` lines give pre/post RSS in KiB; `[align]` gives logical fetch bytes/times. Node peaks are sampled and include background usage. Use within-job comparisons; PR #22's yeast7 allocation had a different node count and different filesystem timings.
+
+## Human f=100 placement
+
+The separate census on 62637838 measured 10.57 TiB of producer data, 11.50 TiB of halo-expanded fetches and a largest worker item of 1,048,049,704 bytes at 128 ranks. At 16 nodes the busiest producer node maps 688.77 GiB before block reordering finishes. File-backed pages can be written back and reclaimed, but the prototype has no bound on that working set. The priority is bounded, direct partitioned writes through planning. Existing worker-item sizes fit a much smaller budget than the producer map. Focused file-backed regressions on 08f01b0 passed the independent small6 f=10 reference and the f=2 empty case in job 62637239. The 32-node file-backed pilot is job 62661834, gated on completed, matching RMA outputs. [Full placement analysis](https://github.com/SakshamDiwan/DistributedPanGA/blob/research/human-f100-feasibility/docs/agent/human-f100.md)
+
+## Bounded producer epochs
+
+The opt-in prototype builds a stable anchor index of selected product rows (16 bytes per selected occurrence). It releases the unused 128 MiB adapter prefix table. A first grouped traversal aggregates uncapped band counts across producers, applies the scheduler's cap of 30 **after** aggregation and retains a cost per task. Local half-million-key packets and deterministic owner stripes keep this pass independent of a full wire-seed array. Each anchor's histogram is released before the next. The owner hash rejects growth beyond 2 GiB of table capacity per rank, with additional transient memory for rehash and receive packets. No seed data or band histogram is written to disk.
+
+The global costs determine the ordinary batches, giants and target. The code packs **whole** plan units in task order using the sum of their maximum producer counts. Each epoch publishes at most the configured wire-byte budget per rank. Within each range it evaluates only the indexed anchors that overlap the range. Shared boundary anchors can be revisited; preflight rejects more than eight fill visits to an anchor. Every emitted task slice must end at its counted offset. The native histogram of that epoch independently checks the factor-derived task costs. Workers retain the original target, block widths, complete neighboring halos, cost priority within an epoch and atomic MPI work claims. Each giant finishes all of its groups in one epoch and undergoes whole-giant cleanup before the epoch is released. The shared genome and alignment output stream live across epochs, with one final sort and merge. An empty relation produces empty output; an indivisible one-unit relation or oversized unit is rejected. Cross-epoch claims are synchronized, so idle workers cannot steal from the next epoch.
+
+The producer window and its largest local giant reorder temporary each fit the epoch budget. The local native band vector, owner exchange/merge, worker strand buffers and sort space have separate lifetimes. Owner input is limited to four epoch budgets plus 64 MiB before allocation. Raw alignments and final cleanup still depend on the data. A single raw worker item above its own budget fails explicitly. Splitting individual bands without preserving their context would change alignment semantics.
+
+### Placement estimate from the human census
+
+At 128 ranks and a **1 GiB producer budget per rank**, the largest full human batch or giant task has at most 1,048,163,766 bytes (80,627,982 × 13 for the largest task; the largest batch is bounded by the 1,048,049,704-byte maximum queue item). Each complete scheduler unit thus fits the producer threshold even before dividing it across ranks. The default 256 MiB worker limit would reject the measured largest halo. Use a worker limit of at least 1,048,049,704 bytes for this placement.
+
+The projected working set is **179.96 GiB/node on 16 nodes** and **129.42 GiB/node on 32**, with the same 128 producers. These are estimates. The calculation carries the largest measured pre-fill rank RSS, at most 1.365 GiB/rank for the compact row index, a 1 GiB window, 3.829 GiB worker capacities, up to 2.675 GiB histogram/collective workspace and another 2 GiB/rank for MPI and replicated structures. It adds the measured startup OS usage, the 28.88 GiB shared genome and a 16 GiB/node allowance for data-dependent chaining and cleanup. It permits overlap of the previous epoch's worker capacities with the next epoch's planning. The separate global histogram pass has explicit hash and exchange limits; the comparable 16-node census peaked at 77.82 GiB. Exact human epoch packing and the eight-replay preflight remain untested. The measured 10.57 TiB full producer floor still rules out 16 nodes for the original RMA path.
+
+Recompute with `python3 jobs/spgemm/project_epochs.py "$SCRATCH/pga-spgemm-62637838/merge.err"`. A bounded human planning-only trial should certify actual epoch sizes and anchor replay counts before requesting another full alignment.
+
+### Fixture measurements
+
+| Yeast7 f=100, 2 nodes × 4 ranks | Job | Epochs | Max producer MiB/rank | Peak RSS GiB/rank | Sampled node peak / increase GiB | Wall s |
+|---|---:|---:|---:|---:|---:|---:|
+| RMA | 62634079 | 1 | 420.17 | 0.886 | 33.95 / 2.67 | 19.14 |
+| Shared file | 62634079 | 1 | 420.17 | 0.827 | 32.42 / 2.96 | 44.67 |
+| 32 MiB producer budget | 62691239 | 14 | 31.52 | ≥0.608 | 28.23 / 1.72 | 22.16 |
+| 64 MiB producer budget | 62691468 | 7 | 63.02 | 0.659 | 27.56 / 1.81 | 22.14 |
+
+The 32 MiB run cut maximum producer storage by **92.5%** and took 3.02 s longer than RMA. The 64 MiB run reduced measured peak rank RSS by **25.6%** versus RMA. Absolute whole-node samples include other system use. The increase column takes the maximum of each host's peak minus its own startup sample. The 32 MiB executable reset process high-water accounting between epochs; its reported rank RSS is a lower bound. The 64 MiB executable preserves the full high-water mark. Each cell is one trial; allocation and cache differences affect time and sampled memory.
+
+All four runs produced 387,984,509 seeds and all 332,904 independently validated sorted PAF rows. The epoch runs reproduced every producer count, 28,322 tasks, 37 giants, 5,074 blocks, 4,646 queue items, 3,495,097,341 fetch bytes and the 10,493,640-byte largest item. Each anchor participated in at most two fill epochs. The global planning pass took 1.92 s (32 MiB) and 1.89 s (64 MiB). Small6 at 2 ranks matched all 24 fixed-reference rows and 13,930 seeds in two epochs with a largest producer window of 29,582 bytes; it took 2.15 s versus 1.64 s for the saved file run. Job 62691468 also passed empty f=2 output, explicit rejection of a one-byte producer or worker budget, and fixed-reference default/file smoke tests. A separate ASan/UBSan test split the tasks at varying offsets and matched all 27,456 exact wire records over 682 synthetic cases. Use `jobs/spgemm/epoch_metrics.py RUN_DIR ...` for the table rows.
+
+### Exact producer ranges and primates4
+
+Yeast7 f=50 job **62693983** compared all ten integer fields of every published range, separately on each of eight producers, after removing the epoch base offset. The fields identify global first/last task, giant status/group, core-band limits, halo block limits, relative byte offset and length. All 4,716 items per producer matched native FastGA for both budgets, including 153 giant windows per producer. All three outputs matched all 185,710 fixed-reference PAF rows. This complements the sanitizer test of the actual emitted wire bytes.
+
+| Yeast7 f=50 | Epochs | Max fill visits/anchor | Producer MiB | Peak rank / node GiB | Wall s |
+|---|---:|---:|---:|---:|---:|
+| Native FastGA RMA | 1 | — | 371.39 | 0.827 / 28.99 | 16.65 |
+| SpGEMM, 32 MiB | 12 | 2 | 31.66 | 0.611 / 28.23 | 18.16 |
+| SpGEMM, 64 MiB | 6 | 2 | 63.08 | 0.661 / 28.51 | 16.69 |
+
+Primates4 f=10 job **62691240** matched the fixed reference (1,547,869 rows), every producer count, and the saved native queue metrics (1,117,927,570 seeds, 17,411 tasks, 9,442 items, 18,713,773,903 halo-inclusive bytes, largest item 495,559,812 bytes). At 16 ranks on one node the 128 MiB budget produced seven epochs and at most two fill visits per anchor. The producer high-water mark dropped from 739.59 to 121.30 MiB. Sampled peak node usage **increased** from 51.50 to 54.65 GiB (host-start increments 25.84 and 29.75 GiB). Maximum reported rank RSS was 4.518 and ≥4.520 GiB respectively; job 62691240 used the pre-accounting-fix build. These single trials ran in separate allocations.
+
+| Primates4 phase, seconds | RMA SpGEMM 62617333 | Bounded SpGEMM 62691240 |
+|---|---:|---:|
+| Wall including launch/conversion | 327.55 | 84.13 |
+| Factor build / seed count | 0.313 / 0.627 | 0.329 / 0.648 |
+| Global epoch planning / fill | 0 / 3.187 | 5.773 / 4.175 |
+| Window costs / split | 2.691 / 3.033 | 3.168 / 3.302 |
+| Queue publication, claims and waits / fetch | 6.714 / 0.762 | 3.072 / 0.972 |
+| Seed sort / alignment including sort | 8.275 / 43.168 | 9.750 / 47.441 |
+| Giant cleanup / final sort and merge | 1.725 / 4.300 | 17.299 / 0.232 |
+| PAF conversion | 200.363 | 0.254 |
+
+Stage times are maxima after summing each rank's epochs. Sorting is contained in alignment. Global epoch planning is rank zero's elapsed time. These columns cannot be summed to reconstruct wall time. The conversion difference dominates this wall comparison; the measured alignment and cleanup phases were slower with epochs. Reproduce stage accounting with `jobs/spgemm/epoch_stages.py RUN_DIR ...`.
+
+Mixed-producer job **62694227** emitted 12 directed seeds with **26 of 32 ranks empty**. Normalized item ranges matched native on all ranks, including the six active producers, and sorted PAFs matched. This supplements the globally empty relation in 62691468.
