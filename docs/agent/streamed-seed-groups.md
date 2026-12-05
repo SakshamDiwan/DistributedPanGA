@@ -118,7 +118,7 @@ Mixed-producer job **62694227** emitted 12 directed seeds with **26 of 32 ranks 
 
 ### Human packing measurement
 
-Job **62691595** ran the bounded planner from bb16ad0 on eight CPU nodes with 16 ranks per node. All 128 local seed totals matched census 62637838. At a 1 GiB producer cap it planned **102 epochs**, visited each anchor at most **twice during fill**, and measured a largest planned producer window of **1,036,894,677 bytes**. The global epoch planning phase took 258.49 s; Slurm elapsed was 5 min 40 s. The largest sampled whole-node usage was **129.89 GiB on the eight-node planning placement**. No seeds were filled and no PAF was generated. Repacking the fixed rank order onto 16 nodes, sums of individual rank maxima give a conservative upper bound of **7.30 GiB/node** for simultaneous producer payloads alone (3.70 GiB on 32 nodes). Phase-specific workspace, genome, worker sort and cleanup are additional. A full bounded human peak remains unmeasured.
+Job **62691595** ran the bounded planner from bb16ad0 on eight CPU nodes with 16 ranks per node. All 128 local seed totals matched census 62637838. At a 1 GiB producer cap it planned **102 epochs**, visited each anchor at most **twice during fill**, and measured a largest planned producer window of **1,036,894,677 bytes**. The global epoch planning phase took 258.49 s; Slurm elapsed was 5 min 40 s. The largest sampled whole-node usage was **129.89 GiB on the eight-node planning placement**. No seeds were filled and no PAF was generated. Repacking the fixed rank order onto 16 nodes, sums of individual rank maxima give a conservative upper bound of **7.30 GiB/node** for simultaneous producer payloads alone (3.70 GiB on 32 nodes). Phase-specific workspace, genome, worker sort and cleanup are additional. The later 16-node full run below measured peak memory through conversion.
 
 ### Primates14 end-to-end validation
 
@@ -191,3 +191,28 @@ Job **62711840** (one CPU node, 1 min 49 s) built standalone FastGA and ALNtoPAF
 | primates14 | 10 | 4,577,556 | 4,578,682 | 528 | 1,654 |
 
 Counts include duplicates and every PAF field (`LC_ALL=C`, `comm -23/-13`). The primate bounded outputs predate both parser guards. They match the independent reference built with the existing self-straddle coordinate correction in FastGA.c. The differences above therefore predate the vendor change. This experiment reran standalone alignment on small6 and yeast7 and reused archived standalone alignments on primates. No independent human f=100 PAF is available. Full hashes, binaries and build commands are preserved in `$SCRATCH/pga-spgemm-62711840`. The first attempt (62711531) stopped in pristine FastGA at FastGA.c:5082 while indexing the contig permutation after padding small6 to 16 threads. The successful job used two threads for small6 and eight for yeast7. [Reproduction script](https://github.com/SakshamDiwan/DistributedPanGA/blob/research/streamed-seed-groups/jobs/spgemm/14_onelib_ab.sbatch)
+
+
+### Completed human chr6 f=100 alignment
+
+Bounded job **62694424** (ecc6efd, 16 CPU nodes × 8 ranks) completed all 102 epochs. The 128 per-rank sequences of actual epoch byte counts matched preflight 62693841. The queue processed 893,784,806,949 directed seeds across 1,700,819 tasks and 79,396 items, with 12,649,734,946,797 halo-inclusive fetch bytes. Its largest item was 1,048,049,704 bytes. The full-run planning index required at most two fill visits per anchor. The producer windows peaked at 7.297 GiB on one node, exactly as planned.
+
+| Human f=100, same 128 ranks | 32-node SpGEMM RMA 62692860 | 16-node bounded SpGEMM 62694424 |
+|---|---:|---:|
+| Pipeline wall, s | 2,830.60 | 5,113.89 |
+| Slurm elapsed | 47:58 | 1:26:05 |
+| Sampled node peak, GiB | 424.00 | 114.82 |
+| Highest process RSS, GiB | 112.620 | 23.327 |
+| Largest producer allocation, MiB | 91,522.15 | 988.86 |
+| Full-run model, GiB/node | 448.46 | 179.96 |
+| Pipeline wall × nodes, node-hours | 25.16 | 22.73 |
+| Global epoch planning / seed count, s | 0 / 44.87 | 236.44 / 46.52 |
+| Factor build / fill kernel only, s | 0.29 / 266.81 | 0.30 / 167.69 |
+| Fill with window setup / cost / split, s | 366.47 / 273.84 / 53.67 | 357.25 / 320.89 / 57.09 |
+| Queue coordination and wait / fetch, s | 75.18 / 5.92 | 279.39 / 28.86 |
+| Seed sort / alignment including sort, s | 479.73 / 1,967.65 | 479.90 / 2,615.23 |
+| Giant cleanup / final sort and merge / conversion, s | 29.33 / 4.53 / 1.29 | 2,001.55 / 4.99 / 1.60 |
+
+The 16-node peak was 65.14 GiB below its projection. It occurred during alignment and cleanup. The distributed-sort interval peaked at 72.48 GiB. Summing distinct host high-water marks gives 1,802.64 GiB over 16 hosts versus 13,171.86 GiB over 32 hosts. These are upper bounds on the peak of simultaneous sampled usage; no synchronized cluster-wide RSS was measured. The per-node peak fell 72.9% with 80.7% longer wall time. Node placement and storage changed together, so this comparison does not isolate the causal effect of streaming. Timers overlap and report maximum per-rank sums across epochs, except for rank-zero global epoch planning. Within the bounded run, the mean rank cleanup wall was 1,833.76 s and the arrival-skew proxy was 1,827.78 s.
+
+Comparison job **62694430** verified the full sorted PAFs byte for byte (3,109,670,955 bytes, **21,625,819 rows**, SHA-256 `9b6cbe20302c2cd293c113c31b5cde2e012029d91ae8ffab112778c4b9c2a5f7`). Both full runs have their PASS marker and the comparator has `paf-match`. This establishes bounded versus materialized SpGEMM equality at f=100. The archived independent human FastGA reference is f=10. At collection time native RMA 62692861 and file-backed 62692862 were pending, with collector 62692916.

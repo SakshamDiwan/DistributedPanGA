@@ -50,6 +50,12 @@ def summarize(path):
         for key in PROFILE:
             totals = [sum(float(r[key]) for r in rows) for rows in profiles.values()]
             print(f"{key}: mean={mean(totals):.3f} max={max(totals):.3f}")
+        # These four cleanup allocations coexist while the owner joins its
+        # final giant. Reserved capacity is distinct from resident memory.
+        buffers = ("group_raw_capacity", "send_bytes", "recv_bytes", "joined_capacity")
+        sizes = [sum(int(row[k]) for k in buffers)
+                 for rows in profiles.values() for row in rows]
+        print(f"max_rank_cleanup_payload_capacity_MiB={max(sizes) / 2**20:.2f}")
     print("sampled_node_peak_GiB:", " ".join(f"{k}={v:.2f}" for k,v in sorted(memory.items())))
 
 
