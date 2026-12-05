@@ -55,7 +55,7 @@ pga-mpi-merge: src/seed_spool.h src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
 # buffer frees (PR 1). Run with ASAN_OPTIONS=detect_leaks=0 under srun.
 # -fno-sanitize=alignment: FastGA's packed overlap records (fastga_pipeline.c
 # align/entwine code) are deliberately unaligned; x86 allows it.
-pga-mpi-merge-asan: $(PHASE4B_SRCS) $(LIB_SRCS)
+pga-mpi-merge-asan: src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
 	@mkdir -p tests/bin
 	$(CC) $(CFLAGS) -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=alignment \
 	    -o tests/bin/pga-mpi-merge-asan $(PHASE4B_SRCS) $(LIB_SRCS) $(LIBS)

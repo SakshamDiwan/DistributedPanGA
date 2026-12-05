@@ -7,6 +7,8 @@ Streaming research based on PR #22 revision 4c75a0a. [Architecture, results and 
 
 Next action: measure uncapped task/band and halo-expanded byte histograms at count time to size generation epochs and identify oversized items. PR #22 benchmark accounting is in [the results report](spgemm-results.md).
 
+PR #22 was reviewed against main f342355. Job 62637239 tested d193d60 at 1/2/4 MPI ranks and matched the independent small6 reference for both kernels. The unit suite and sanitized seed oracle passed. Performance and larger fixed-reference comparisons are in [the benchmark results](spgemm-results.md). Human f=100 placement and file-backed storage are being evaluated on separate research branches. Next action on this branch is code review.
+
 Historical environment/results below are retained as archival context.
 
 ## Code status

@@ -42,3 +42,5 @@ cp "$PGA_REPO/jobs/spgemm/monitor.py" "$HOME/pga-jobs/spgemm/"
 /usr/bin/python3.11 "$HOME/pga-jobs/spgemm/monitor.py" --interval 90 --timeout 86400 \
   --output "$SCRATCH/spgemm-jobs.tsv" 62617329 62617331 62617333 62617336
 ```
+
+For the focused pre-review regression, build the binary, copy `06_review.sbatch` to the execution directory and submit it there with `sbatch 06_review.sbatch`. Set `PGA_REPO` to the built feature checkout. Optional `PGA_STREAM_REPO` adds file-backed and empty-output cases from a separately built research checkout. The script accepts `PGA_SMALL_STEM` and `PGA_SMALL_REF` for alternate paths to the small6 fixture and its fixed f=10 reference.
