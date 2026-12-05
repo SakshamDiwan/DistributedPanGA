@@ -149,7 +149,43 @@ int main(void) {
         for (size_t k=0;k<slots;k++) counts[k]=starts[k];
         seed_product(&factors,&occ,counts,Seed_Fill_Base);
         for (size_t k=0;k<slots;k++) Seed_Fill_Cursor[k]=counts[k];
-        free(counts);
+        /* Exercise the exact bounded fill primitive against the full byte
+         * stream, cutting through an anchor, a strand and a partner range. */
+        int32_t *index=calloc(slots,sizeof(*index));
+        size_t *offsets=calloc(NCONTS+1,sizeof(*offsets));
+        int *anchors=calloc(slots,sizeof(*anchors));
+        int64_t *sizes=calloc(slots,sizeof(*sizes));
+        if (!index || !offsets || !anchors || !sizes) return 12;
+        int active=0;
+        for (int a=0; a<NCONTS; a++) for (int ty=0; ty<2; ty++) for (int b=0; b<NCONTS; b++) {
+            size_t key=((size_t)ty*NCONTS+a)*NCONTS+b;
+            if (Task_Seed_Counts[key]) {
+                index[key]=active;
+                sizes[active]=Task_Seed_Counts[key]; anchors[active++]=a;
+            }
+        }
+        ProductRow *rows=seed_anchor_rows(&factors,&occ,offsets);
+        if (!rows) return 13;
+        int64_t compared=0;
+        for (int lo=0; lo<active; ) {
+            int hi=lo+1+lo%5;
+            if (hi>active) hi=active;
+            int64_t cursor[5], ends[5], num=0;
+            for (int t=lo; t<hi; t++) {
+                cursor[t-lo]=num; num+=sizes[t]; ends[t-lo]=num;
+            }
+            unsigned char *bytes=calloc(num*13+1,1);
+            if (!bytes) return 14;
+            SeedRange range={index,lo,hi,ends,0};
+            size_t start=offsets[anchors[lo]], end=offsets[anchors[hi-1]+1];
+            seed_fill_rows(&factors,&occ,rows+start,end-start,&range,cursor,bytes);
+            if (range.failed || memcmp(cursor,ends,(hi-lo)*sizeof(*cursor)) ||
+                memcmp(bytes,Seed_Fill_Base+13*compared,13*num)) return 15;
+            free(bytes);
+            compared+=num; lo=hi;
+        }
+        if (compared!=total) return 16;
+        free(rows); free(sizes); free(anchors); free(offsets); free(index); free(counts);
         seed_factors_free(&factors);
 #else
         new_self_merge_thread(&parm);
