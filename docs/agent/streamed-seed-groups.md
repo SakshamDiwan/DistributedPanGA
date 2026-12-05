@@ -174,7 +174,36 @@ Service includes claim, locate, fetch and alignment. The proxy omits uninstrumen
 
 Sort already approaches the bounded peak before any seed window exists. The largest local exchange staging capacity was 1.60 GiB in either run. During bounded alignment, retained adapter payloads totaled 29.27 GiB and factors 8.21 GiB across the 32 ranks. The shared genome and reverse complement cost 5.26 GB per node. A worker could fetch a 0.85 GiB item and its observed per-rank sort-array high-water was up to 0.85 GiB. These capacities have different lifetimes and cannot be added to obtain RSS. This explains why the 91.9% producer reduction yielded a 9.7% reduction in sampled whole-node peak for primates14.
 
-Job **62711683** runs the same placement and binary (e680025) with RMA, 128 MiB and 512 MiB. Optional `PGA_PROFILE_CLEANUP=1` records wall time in packing, size exchange, payload exchange (including receive setup), and owner work before freeing buffers. It also measures calling-thread CPU for packing and owner work. It adds no MPI synchronization. The 512 MiB trial tests whether fewer queue tails can recover time within the measured sort-stage memory floor. Each mode must match the complete fixed PAF; each bounded mode must match local producer counts, scheduler totals and halo metrics.
+Job **62711683** completed all three modes on the same two nodes at 16 ranks per node (e680025, Slurm elapsed 36:06). Each matched all 4,578,682 corrected-reference sorted PAF rows, including duplicates. Both bounded modes matched every producer total and all task, item, block, fetch and largest-item metrics. Optional `PGA_PROFILE_CLEANUP=1` records wall time and calling-thread CPU with no additional MPI synchronization.
+
+| Primates14 f=10, matched profiling | RMA | 128 MiB epochs | 512 MiB epochs |
+|---|---:|---:|---:|
+| Epochs / maximum fill visits per anchor | 1 / — | 14 / 3 | 4 / 2 |
+| Largest producer, MiB/rank | 1,530.49 | 123.67 | 493.48 |
+| Peak rank RSS, GiB | 9.615 | 8.382 | 8.384 |
+| Sampled whole-node peak, GiB | 93.36 | 85.64 | 92.79 |
+| Largest increase over each host's startup sample, GiB | 58.75 | 52.45 | 62.75 |
+| Distributed sort / alignment / cleanup interval peaks, GiB/node | 83.54 / 89.74 / 93.36 | 85.64 / 84.59 / 84.40 | 83.64 / 91.55 / 92.79 |
+| Largest reserved cleanup payload capacity, MiB/rank | 1,749.17 | 1,078.45 | 1,262.12 |
+| End-to-end pipeline wall, s | 503.45 | 1,046.99 | 583.93 |
+| Global epoch planning / factor build / count, s | 0 / 0.41 / 1.11 | 7.99 / 0.41 / 1.12 | 8.03 / 0.41 / 1.12 |
+| Fill with window setup / cost / split, s | 9.18 / 7.16 / 7.56 | 12.53 / 8.31 / 7.37 | 11.04 / 7.78 / 7.39 |
+| Queue coordination and wait / fetch, s | 32.96 / 1.56 | 92.16 / 1.75 | 55.96 / 1.44 |
+| Seed sort / alignment including sort, s | 35.50 / 422.69 | 35.04 / 517.61 | 29.97 / 443.21 |
+| Whole-giant cleanup / final sort and merge / conversion, s | 45.00 / 1.58 / 1.44 | 573.49 / 5.59 / 2.40 | 85.91 / 2.47 / 1.80 |
+
+The stage times in this table are maximum per-rank sums across epochs. Global epoch planning is the rank-zero elapsed time. Whole-node interval marks follow the node leader, and reserved capacity includes the raw group, send, receive and joined payloads. Neither measurement isolates the resident bytes of any one allocation.
+
+| Mean cumulative seconds per rank | RMA | 128 MiB epochs | 512 MiB epochs |
+|---|---:|---:|---:|
+| Worker service | 407.69 | 407.97 | 408.69 |
+| Queue arrival-skew proxy | 15.88 | 487.94 | 61.85 |
+| Whole-giant cleanup wall | 21.22 | 493.59 | 67.28 |
+| MPI size exchange wall | 15.88 | 487.99 | 61.87 |
+| Payload exchange and receive setup wall | 0.16 | 0.41 | 0.24 |
+| Local cleanup CPU, including packing | 5.18 | 5.18 | 5.17 |
+
+The MPI size exchange accounts for 472.12 of the additional 472.37 mean seconds labelled cleanup at 128 MiB. Its elapsed time tracks the arrival-skew proxy. Local work consumes essentially the same CPU in every mode. The 512 MiB budget recovered 85% of the 128 MiB time penalty and finished 16.0% behind RMA. It cut peak rank RSS by 12.8%, while absolute sampled node peak fell by 0.6% and the largest increase over startup grew by 4.00 GiB. The 128 MiB run delivered the lowest sampled node peak (8.3% below RMA) and took 2.08× as long as RMA. Distributed sort set its whole-run peak before epoch fill. These three single trials show where the budget trades runtime for memory. Use the larger budget if rank RSS is binding and there is enough node memory. For a tight whole-node limit, use a measured smaller budget and account for the sort-stage floor.
 
 For an eventual automatic selector, use exact placed producer counts and stage-specific worker, genome, sort and cleanup memory plus reserve. Native RMA is the candidate when that model comfortably fits; otherwise preflight the bounded budgets and choose the largest validated budget that fits. No automatic selection was enabled. A budget that reduces producer capacity can still increase total node usage, as observed on primates4.
 
@@ -228,4 +257,4 @@ The recorded 16-node preflight gives exact payloads for each producer in each of
 | 4 | 26 | 3.638 | 27.861 |
 | 8 | 13 | 7.134 | 54.923 |
 
-This calculation models the existing boundaries joined in order. The greedy planner at a larger budget can choose different boundaries. The estimates cover seed payloads only. More live giant results and cleanup exchange buffers can grow as epochs are combined, and the queue mixes a different set of long and short items. These are candidate budgets for a planning-only study after the matched primates14 timing results.
+This calculation models the existing boundaries joined in order. The greedy planner at a larger budget can choose different boundaries. The estimates cover seed payloads only. More live giant results and cleanup exchange buffers can grow as epochs are combined, and the queue mixes a different set of long and short items. The four-epoch primates14 result supports testing a larger human budget in planning-only mode before a new full alignment.
