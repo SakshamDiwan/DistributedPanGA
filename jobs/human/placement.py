@@ -36,6 +36,14 @@ def project(log, nodes):
     # Replicated task, item, cursor and giant arrays. Deliberately retain
     # them together for this projection even where their lifetimes differ.
     planner = (128*r["tasks"] + 48*r["blocks"] + 160*r["items"] + 80*r["giants"])
+    # Only the node grouping changes. Reject a log with cyclic or uneven
+    # placement rather than silently labeling a regrouping as measured.
+    hosts = [prod[i]["host"] for i in range(n)]
+    measured_nodes = len(set(hosts))
+    measured_rpn, extra = divmod(n, measured_nodes)
+    if extra or any(len(set(hosts[i:i+measured_rpn])) != 1
+                    for i in range(0, n, measured_rpn)):
+        raise ValueError("census ranks did not use uniform contiguous node blocks")
     rpn = n // nodes
     rank_rows = []
     node_rows = []

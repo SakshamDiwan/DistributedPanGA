@@ -37,7 +37,14 @@ python=/usr/bin/python3.11
 "$python" "$scripts/placement.py" "$count/merge.err" "$nodes" --gate-mib "$limit" --tables projections >gate.json
 case ${1:-spgemm} in
   spgemm|fastga) export PGA_SEED_KERNEL=${1:-spgemm};;
-  file) export PGA_SEED_KERNEL=spgemm PGA_SEED_FILE_DIR=$root PGA_SEED_ITEM_BYTES=1048049704;;
+  file)
+    export PGA_SEED_KERNEL=spgemm PGA_SEED_FILE_DIR=$root/producer
+    PGA_SEED_ITEM_BYTES=$("$python" -c 'import json;print(json.load(open("gate.json"))["census"]["max_item_bytes"])')
+    export PGA_SEED_ITEM_BYTES
+    mkdir "$PGA_SEED_FILE_DIR"
+    lfs setstripe -c 32 "$PGA_SEED_FILE_DIR"
+    lfs getstripe -d "$PGA_SEED_FILE_DIR" >stripe.txt
+    ;;
   *) exit 2;;
 esac
 # Quota and free-space checks include 1 TiB for alignment output and sort.
@@ -46,7 +53,7 @@ df -B1 "$SCRATCH" >filesystem.txt
 "$python" - "${1:-spgemm}" <<'PY'
 import re, shutil, sys, json
 from pathlib import Path
-q=next(x for x in Path("quota.txt").read_text().splitlines() if "|    pscratch " in x)
+q=next(x for x in Path("quota.txt").read_text().splitlines() if x.startswith("|") and x.split("|")[1].strip()=="pscratch")
 def size(field):
     m=re.fullmatch(r"([0-9.]+)([KMGTPE]iB)",field.strip())
     return float(m[1]) * 1024**("KMGTPE".index(m[2][0])+1)

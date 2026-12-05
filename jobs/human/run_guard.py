@@ -1,6 +1,5 @@
 """Launch one rank, with a node-memory watchdog on each local leader."""
 import os
-import signal
 import subprocess
 import sys
 import time
