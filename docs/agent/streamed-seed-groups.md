@@ -113,3 +113,5 @@ Primates4 f=10 job **62691240** matched the fixed reference (1,547,869 rows), ev
 | PAF conversion | 200.363 | 0.254 |
 
 Stage times are maxima after summing each rank's epochs. Sorting is contained in alignment. Global epoch planning is rank zero's elapsed time. These columns cannot be summed to reconstruct wall time. The conversion difference dominates this wall comparison; the measured alignment and cleanup phases were slower with epochs. Reproduce stage accounting with `jobs/spgemm/epoch_stages.py RUN_DIR ...`.
+
+Mixed-producer job **62694227** emitted 12 directed seeds with **26 of 32 ranks empty**. Normalized item ranges matched native on all ranks, including the six active producers, and sorted PAFs matched. This supplements the globally empty relation in 62691468.

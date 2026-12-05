@@ -1,13 +1,6 @@
 # State / handoff
 
-Human f=100 count job 62637838 measured 10.57 TiB of producer data at 128 ranks. The 16-node maximum is 688.77 GiB in mapped producer bytes alone. Source 08f01b0 passed fixed-reference and empty file-backed regressions in job 62637239. The guarded 32-node file pilot is 62661834. Next implementation target is a bounded writer during fill and block planning.
-
-
-Streaming research based on PR #22 revision 4c75a0a. [Architecture, results and reproduction](streamed-seed-groups.md). Seed-store experiment b669a81, job 62634079, two CPU nodes. Small6 file retrieval, oversize rejection and matched yeast7 f=100 RMA/file PAFs passed. Unmapping released 390–420 MiB per producer; peak node usage fell 1.53 GiB and wall time grew 2.33×. Bounded fill, oversized-band processing and human feasibility are open.
-
-Next action: measure uncapped task/band and halo-expanded byte histograms at count time to size generation epochs and identify oversized items. PR #22 benchmark accounting is in [the results report](spgemm-results.md).
-
-PR #22 was reviewed against main f342355. Job 62637239 tested d193d60 at 1/2/4 MPI ranks and matched the independent small6 reference for both kernels. The unit suite and sanitized seed oracle passed. Performance and larger fixed-reference comparisons are in [the benchmark results](spgemm-results.md). Human f=100 placement and file-backed storage are being evaluated on separate research branches. Next action on this branch is code review.
+Draft PR #23 preserves PR #22 as its base. Small6, yeast and primates4 passed the fixed-reference PAF gates. Job 62693983 compared every producer range at 32/64 MiB against native; job 62694227 covered 26 empty MPI producers. The 16-node, 128-rank human planning-only job is 62693841 (ecc6efd). The projected full peak is 179.96 GiB/node. Next action is to apply the preflight and primate gates before releasing the guarded bounded human experiment. See [design and measurements](streamed-seed-groups.md).
 
 Historical environment/results below are retained as archival context.
 
