@@ -176,7 +176,7 @@ static void schemaAddInfoFromArray (OneSchema *vs, int n, OneType *a, char t, ch
     
   if (n > vs->nFieldMax) vs->nFieldMax = n ;
   
-  memcpy (vi->fieldType, a, n*sizeof(OneType)) ;
+  if (n) memcpy (vi->fieldType, a, n*sizeof(OneType)) ;
   int i ;
   for (i = 0 ; i < n ; ++i)
     if (a[i] >= oneSTRING)
