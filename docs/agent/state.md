@@ -1,5 +1,7 @@
 # State / handoff
 
+Vendor exception: two schema guards on upstream FastGA 178afcbba2f79abc1686e3bd2b8a916969467e83, ONElib.c blob 82cd5f8. See [rationale and differential tests](onelib-schema.md).
+
 Last updated: 2026-10-12 (O1 closed).
 
 ## Current objective
