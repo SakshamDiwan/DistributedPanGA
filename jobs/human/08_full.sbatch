@@ -48,7 +48,7 @@ case ${1:-spgemm} in
   *) exit 2;;
 esac
 # Quota and free-space checks include 1 TiB for alignment output and sort.
-showquota >quota.txt
+showquota -N "$SCRATCH" >quota.txt
 df -B1 "$SCRATCH" >filesystem.txt
 "$python" - "${1:-spgemm}" <<'PY'
 import re, shutil, sys, json
