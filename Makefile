@@ -46,16 +46,16 @@ pga-mpi: $(PHASE3_SRCS) $(LIB_SRCS)
 # Phase 4b — distributed merge + alignment. mpicc, links pga-mpi's stage 2
 # (dsort.c), the k-mer adapter and the lifted FastGA pipeline.
 PHASE4B_SRCS = src/pga-mpi-merge.c $(CORE_SRCS) src/sort.c src/dsort.c src/chunked_exchange.c \
-               src/kmer_adapter.c src/seed_spool.c src/spgemm_seed.c src/fastga_pipeline.c \
+               src/kmer_adapter.c src/seed_spool.c src/band_cost.c src/spgemm_seed.c src/fastga_pipeline.c \
                src/run_cmd.c src/task_plan.c
-pga-mpi-merge: src/seed_spool.h src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
+pga-mpi-merge: src/band_cost.h src/seed_band.h src/seed_spool.h src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
 	$(CC) $(CFLAGS) -o pga-mpi-merge $(PHASE4B_SRCS) $(LIB_SRCS) $(LIBS)
 
 # ASan/UBSan build of the MPI driver, for use-after-free checks of the early
 # buffer frees (PR 1). Run with ASAN_OPTIONS=detect_leaks=0 under srun.
 # -fno-sanitize=alignment: FastGA's packed overlap records (fastga_pipeline.c
 # align/entwine code) are deliberately unaligned; x86 allows it.
-pga-mpi-merge-asan: src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
+pga-mpi-merge-asan: src/band_cost.h src/seed_band.h src/spgemm_seed.h $(PHASE4B_SRCS) $(LIB_SRCS)
 	@mkdir -p tests/bin
 	$(CC) $(CFLAGS) -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=alignment \
 	    -o tests/bin/pga-mpi-merge-asan $(PHASE4B_SRCS) $(LIB_SRCS) $(LIBS)

@@ -48,6 +48,7 @@
 #include "task_plan.h"
 #include "spgemm_seed.h"
 #include "seed_spool.h"
+#include "band_cost.h"
 #include <errno.h>
 #include "libfastk.h"
 #include "align.h"
@@ -525,7 +526,7 @@ static BandRec *merge_owner_runs(BandRec *in, int64_t nin, const int64_t *rbytes
 //  them to cut giants by cost. Collective.
 static BandRec *compute_window_costs(TaskPlan *plan, const uint8 *my_seeds,
                                      const int64_t *task_seed_off, const int64_t *task_seed_cnt,
-                                     int seed_bytes, int world_size, int64_t *nowned)
+                                     int seed_bytes, int world_size, int64_t *nowned, int64_t epoch_budget)
 {
     BandRecs r = count_my_band_records(plan, my_seeds, task_seed_off, task_seed_cnt, seed_bytes);
     group_by_owner(&r, world_size);
@@ -538,6 +539,10 @@ static BandRec *compute_window_costs(TaskPlan *plan, const uint8 *my_seeds,
     xchg_exchange_sizes(sbytes, rbytes, MPI_COMM_WORLD);
     int64_t received = 0;
     for (int i = 0; i < world_size; i++) received += rbytes[i];
+    if (epoch_budget && received > 4*epoch_budget + ((int64_t)64<<20)) {
+        fprintf(stderr, "epoch owner histogram requires %lld bytes\n", (long long)received);
+        MPI_Abort(MPI_COMM_WORLD, 6);
+    }
     BandRec *in = malloc((size_t) received + sizeof(BandRec));
     if (in == NULL) MPI_Abort(MPI_COMM_WORLD, 1);
     {
@@ -567,7 +572,13 @@ static BandRec *compute_window_costs(TaskPlan *plan, const uint8 *my_seeds,
     }
     allreduce_sum_chunked(cost, global_cost, (size_t) plan->ntasks, MPI_DOUBLE, sizeof(double));
     free(cost);
-    task_plan_set_costs(plan, global_cost);
+    if (epoch_budget) {
+        for (int64_t t = 0; t < plan->ntasks; t++)
+            if (global_cost[t] != plan->tasks[t].est) {
+                fprintf(stderr, "epoch band cost disagrees with factor pass at task %lld\n",(long long)t);
+                MPI_Abort(MPI_COMM_WORLD, 6);
+            }
+    } else task_plan_set_costs(plan, global_cost);
     free(global_cost);
     *nowned = n;
     return in;
@@ -845,9 +856,25 @@ static void cleanup_giants(const GroupResults *gr, int world_size)
 //   9. each giant's clean-up at rank giant % ranks (cleanup_giants)
 //  10. la_sort + la_merge
 // ---------------------------------------------------------------------------
+typedef struct {
+    TaskPlan plan;              // borrowed slice of the globally costed plan
+    int64_t first_task, budget;
+    const int64_t *counts;
+    const ProductRow *rows;
+    const size_t *offsets;
+    const int32_t *index;
+    int first, last;
+} SeedEpoch;
+
+typedef struct {
+    MPI_Win win;
+    MPI_Comm comm;
+    int64 *offsets;
+} SharedGenome;
+
 static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
                              GDB *gdb, KmerStreamAdapter *kmer_table, PayloadLayout *payload_layout,
-                             int my_rank, int world_size)
+                             int my_rank, int world_size, SeedEpoch *epoch, SharedGenome *genome)
 {
     const int seed_bytes = 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES;
     const char *rc_env = getenv("PGA_SHARED_RC");
@@ -859,7 +886,8 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
 
     // 1. task list
     TaskPlan plan;
-    build_task_plan(&plan, my_counts, world_size);
+    if (epoch) plan = epoch->plan;
+    else build_task_plan(&plan, my_counts, world_size);
     double t_plan = now_s() - t0;
     node_mem_mark("plan");
 
@@ -871,9 +899,9 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     int64_t my_nseeds = 0;
     for (int64_t t = 0; t < plan.ntasks; t++) {
         size_t ix = task_count_index(&plan.tasks[t]);
-        task_seed_cnt[t] = my_counts[ix];
+        task_seed_cnt[t] = epoch ? epoch->counts[ix] : my_counts[ix];
         task_seed_off[t] = my_nseeds;
-        my_counts[ix] = my_nseeds;
+        if (!epoch) my_counts[ix] = my_nseeds;
         my_nseeds += task_seed_cnt[t];
     }
     // Seed storage, allocated by MPI with the window: the form MPI can serve without the
@@ -886,7 +914,9 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     SeedSpool spool = {.fd = -1};
     uint8 empty_region = 0;  // a valid base for zero-length local giant pieces
     int64_t item_limit = 0;
-    if (file_mode) {
+    if (epoch && (file_mode || my_nseeds > epoch->budget / seed_bytes)) MPI_Abort(MPI_COMM_WORLD, 6);
+    if (file_mode || epoch) {
+        if (epoch) item_limit = ((int64_t)256<<20);
         if (my_rank == ROOT && getenv("PGA_SEED_ITEM_BYTES")) {
             char *end;
             const char *limit = getenv("PGA_SEED_ITEM_BYTES");
@@ -898,10 +928,12 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
             }
         }
         MPI_Bcast(&item_limit, 1, MPI_INT64_T, ROOT, MPI_COMM_WORLD);
+    }
+    if (file_mode) {
         if (my_nseeds > INT64_MAX / seed_bytes) MPI_Abort(MPI_COMM_WORLD, 6);
         spool = seed_spool_open(directory, my_nseeds * seed_bytes, my_rank, world_size);
         my_seeds = my_nseeds ? spool.mapping : &empty_region;
-    } else if (MPI_Win_allocate((MPI_Aint) my_nseeds * seed_bytes, 1, MPI_INFO_NULL,
+    } else if (MPI_Win_allocate((MPI_Aint) my_nseeds * seed_bytes + (epoch && !my_nseeds), 1, MPI_INFO_NULL,
                                 MPI_COMM_WORLD, &my_seeds, &seed_win) != MPI_SUCCESS) {
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
@@ -915,18 +947,34 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     Seed_Fill_Cursor = (int64 *) my_counts;        // int64_t and int64 are both 64-bit
     Seed_Fill_Base   = my_seeds;
     double fill_start = now_s();
-    if (factors) {
+    if (epoch) {
+        int64_t n = plan.ntasks;
+        int64_t *cursor = malloc((n+1)*sizeof(*cursor)), *end = malloc((n+1)*sizeof(*end));
+        if (!cursor || !end) MPI_Abort(MPI_COMM_WORLD, 6);
+        for (int64_t t=0; t<n; t++) {
+            cursor[t] = task_seed_off[t];
+            end[t] = cursor[t]+task_seed_cnt[t];
+        }
+        SeedRange range = {epoch->index, epoch->first_task, epoch->first_task+n, end, 0};
+        if (n) {
+            size_t lo = epoch->offsets[plan.tasks[0].anchor];
+            size_t hi = epoch->offsets[plan.tasks[n-1].anchor+1];
+            seed_fill_rows(factors, occ, epoch->rows+lo, hi-lo, &range, cursor, my_seeds);
+        }
+        if (range.failed || memcmp(cursor,end,n*sizeof(*end))) MPI_Abort(MPI_COMM_WORLD, 6);
+        free(end); free(cursor);
+    } else if (factors) {
         seed_product(factors, occ, my_counts, my_seeds);
     } else {
         self_adaptamer_merge(kmer_table, payload_layout, gdb->seqtot);
     }
     double fill_seconds = now_s() - fill_start;
-    if (factors) seed_factors_free(factors);
+    if (factors && !epoch) seed_factors_free(factors);
     fprintf(stderr, "[seed-fill] rank=%d fill_s=%.6f tasks=%lld seeds=%lld\n",
             my_rank, fill_seconds, (long long)plan.ntasks, (long long)my_nseeds);
     Seed_Fill_Base   = NULL;
     Seed_Fill_Cursor = NULL;
-    for (int64_t t = 0; t < plan.ntasks; t++) {
+    for (int64_t t = 0; !epoch && t < plan.ntasks; t++) {
         size_t ix = task_count_index(&plan.tasks[t]);
         if (my_counts[ix] != task_seed_off[t] + task_seed_cnt[t]) {
             fprintf(stderr, "[rank %d] fill pass wrote %lld seeds for task %lld, counted %lld\n",
@@ -936,7 +984,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
         }
     }
     free(my_counts);
-    free_kmer_adapter(kmer_table, payload_layout);
+    if (!epoch) free_kmer_adapter(kmer_table, payload_layout);
     mem_stage_end(MEM_MERGE);
     double t_fill = now_s() - t0;
     node_mem_mark("fill");
@@ -951,7 +999,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     MPI_Win  seq_win;
     int64   *seq_off;
     int64    seq_total = 0;
-    {
+    if (!epoch || epoch->first) {
         int nrank, nsize;
         MPI_Comm_split_type(MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, my_rank, MPI_INFO_NULL, &node_comm);
         MPI_Comm_rank(node_comm, &nrank);
@@ -986,6 +1034,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
         MPI_Win_sync(seq_win);
         MPI_Barrier(node_comm);
         MPI_Win_sync(seq_win);
+        *genome = (SharedGenome){seq_win, node_comm, seq_off};
         Shared_Seq = base;
         Shared_Off = seq_off;
         Shared_RC  = shared_rc ? base + seq_total : NULL;
@@ -1001,10 +1050,10 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     t0 = now_s();
     int64_t nowned = 0;
     BandRec *owned_bands = compute_window_costs(&plan, my_seeds, task_seed_off, task_seed_cnt,
-                                                seed_bytes, world_size, &nowned);
+                                                seed_bytes, world_size, &nowned, epoch ? epoch->budget : 0);
     double t_cost = now_s() - t0;
     node_mem_mark("window_cost");
-    if (my_rank == ROOT) {
+    if (my_rank == ROOT && !epoch) {
         fprintf(stderr, "[align] window cost (sum over bands of min(seeds, %d)): %.2f s\n",
                 COST_CAP, t_cost);
         task_plan_print(&plan);
@@ -1069,7 +1118,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     double publish_s = now_s() - publish_start;
     read_rss_kb(&after, &hwm);
     fprintf(stderr, "[seed-store] rank=%d mode=%s producer_bytes=%lld publish_s=%.6f "
-                    "before_kib=%ld after_kib=%ld\n", my_rank, file_mode ? "file" : "rma",
+                    "before_kib=%ld after_kib=%ld\n", my_rank, epoch ? "epoch" : file_mode ? "file" : "rma",
             (long long)(my_nseeds * seed_bytes), publish_s, before, after);
     MPI_Win_lock_all(MPI_MODE_NOCHECK, item_win);
     MPI_Win_sync(item_win);
@@ -1094,7 +1143,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
     uint8 *item_buf = NULL;
     int64_t item_cap = 0;
     GroupResults group_results = { 0 };
-    stageb_begin(gdb, gdb);
+    if (!epoch || epoch->first) stageb_begin(gdb, gdb);
     for (;;) {
         int64_t i;
         double tc = now_s();
@@ -1168,7 +1217,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
 
     // 10. la_sort + la_merge -> this rank's .1aln
     double ta = now_s();
-    stageb_end();
+    if (!epoch || epoch->last) stageb_end();
     double t_end = now_s() - ta;
     node_mem_mark("la_sort_merge");
     double tw = now_s();
@@ -1185,15 +1234,118 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
             (long long) max_item, t_plan, t_fill, t_shared, t_cost, t_split, t_share, t_claim,
             t_locate, t_fetch, t_align, t_clean, t_end, t_wait);
 
-    Shared_Seq = NULL;
-    Shared_Off = NULL;
-    Shared_RC  = NULL;
-    MPI_Win_unlock_all(seq_win);
-    MPI_Win_free(&seq_win);            // collective over the node
-    MPI_Comm_free(&node_comm);
-    free(seq_off);
+    if (!epoch || epoch->last) {
+        Shared_Seq = NULL; Shared_Off = NULL; Shared_RC = NULL;
+        MPI_Win_unlock_all(genome->win);
+        MPI_Win_free(&genome->win);
+        MPI_Comm_free(&genome->comm);
+        free(genome->offsets);
+    }
     free(queue);
-    task_plan_free(&plan);
+    if (!epoch) task_plan_free(&plan);
+}
+
+/* Preserve each globally planned batch/giant. Units are packed in task order
+ * to exploit the anchor index; their original cost priority is restored within
+ * each epoch. An oversized unit fails before allocating any seed window. */
+typedef struct { PlanItem item; int64_t priority; } EpochUnit;
+static int cmp_unit_task(const void *x, const void *y)
+{
+    const EpochUnit *a=x, *b=y;
+    return (a->item.first>b->item.first)-(a->item.first<b->item.first);
+}
+static int cmp_unit_priority(const void *x, const void *y)
+{
+    const EpochUnit *a=x, *b=y;
+    return (a->priority>b->priority)-(a->priority<b->priority);
+}
+
+static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
+                          KmerStreamAdapter *adapter, PayloadLayout *layout,
+                          int rank, int ranks, int64_t budget, SharedGenome *genome)
+{
+    if (!f) {
+        fprintf(stderr,"PGA_SEED_EPOCH_BYTES requires PGA_SEED_KERNEL=spgemm\n");
+        MPI_Abort(MPI_COMM_WORLD,6);
+    }
+    int64_t *counts=Task_Seed_Counts;
+    Task_Seed_Counts=NULL;
+    const int width=1+2*(occ->pos_bytes+occ->contig_bytes);
+    TaskPlan global;
+    build_task_plan(&global,counts,ranks);
+    size_t slots=2*(size_t)NCONTS*NCONTS;
+    if (slots>INT32_MAX) MPI_Abort(MPI_COMM_WORLD,6);
+    int32_t *index=calloc(slots,sizeof(*index));
+    size_t *offsets=calloc((size_t)NCONTS+1,sizeof(*offsets));
+    double *cost=calloc(global.ntasks+1,sizeof(*cost));
+    if (!index || !offsets || !cost) MPI_Abort(MPI_COMM_WORLD,6);
+    for (int64_t t=0; t<global.ntasks; t++) index[task_count_index(global.tasks+t)]=t;
+    free(adapter->cumulative_count_by_prefix);
+    adapter->cumulative_count_by_prefix=NULL;
+    ProductRow *rows=seed_anchor_rows(f,occ,offsets);
+    if (!rows) MPI_Abort(MPI_COMM_WORLD,6);
+    double start=now_s();
+    prefix_band_costs(f,occ,rows,offsets,BMXPOS,MAXDAG,index,ranks,COST_CAP,cost);
+    MPI_Allreduce(MPI_IN_PLACE,cost,(int)global.ntasks,MPI_DOUBLE,MPI_SUM,MPI_COMM_WORLD);
+    task_plan_set_costs(&global,cost);
+    free(cost);
+    int64_t nu=global.nitems;
+    EpochUnit *units=calloc(nu+1,sizeof(*units));
+    int64_t *mass=calloc(nu+1,sizeof(*mass)), *cuts=calloc(nu+2,sizeof(*cuts));
+    int *scans=calloc(NCONTS+1,sizeof(*scans));
+    if (!units || !cuts || !mass || !scans) MPI_Abort(MPI_COMM_WORLD,6);
+    for (int64_t i=0; i<nu; i++) units[i]=(EpochUnit){global.items[i],i};
+    qsort(units,nu,sizeof(*units),cmp_unit_task);
+    for (int64_t i=0; i<nu; i++)
+        for (int64_t t=units[i].item.first; t<=units[i].item.last; t++)
+            mass[i]+=counts[task_count_index(global.tasks+t)];
+    MPI_Allreduce(MPI_IN_PLACE,mass,(int)nu,MPI_INT64_T,MPI_MAX,MPI_COMM_WORLD);
+    int64_t epochs=0, used=0, cap=budget/width;
+    for (int64_t i=0; i<nu; i++) {
+        if (mass[i]>cap || nu==1) {
+            fprintf(stderr,"indivisible scheduler unit %lld requires up to %lld producer bytes; "
+                           "epoch budget %lld, total units %lld\n",(long long)i,
+                           (long long)(mass[i]*width),(long long)budget,(long long)nu);
+            MPI_Abort(MPI_COMM_WORLD,6);
+        }
+        if (i && mass[i]>cap-used) { cuts[++epochs]=i; used=0; }
+        used+=mass[i];
+    }
+    if (nu>1 && !epochs) cuts[++epochs]=nu/2;
+    cuts[++epochs]=nu;
+    int max_scans=0;
+    for (int64_t e=0; e<epochs && nu; e++) {
+        int a0=global.tasks[units[cuts[e]].item.first].anchor;
+        int a1=global.tasks[units[cuts[e+1]-1].item.last].anchor;
+        for (int a=a0; a<=a1; a++) {
+            if (++scans[a]>max_scans) max_scans=scans[a];
+            if (scans[a]>8) {
+                fprintf(stderr,"anchor %d would be visited more than eight fill epochs\n",a);
+                MPI_Abort(MPI_COMM_WORLD,6);
+            }
+        }
+    }
+    if (!rank) fprintf(stderr,"[bounded] epochs=%lld tasks=%lld producer_limit=%lld max_anchor_visits=%d "
+                              "planning_s=%.3f\n",(long long)epochs,(long long)global.ntasks,
+                              (long long)budget,max_scans,now_s()-start);
+    free(scans); free(mass);
+    for (int64_t e=0; e<epochs; e++) {
+        int64_t lo=cuts[e], hi=cuts[e+1], first=nu?units[lo].item.first:0;
+        int64_t end=nu?units[hi-1].item.last+1:0;
+        TaskPlan plan=global;
+        plan.tasks=global.tasks+first; plan.ntasks=end-first; plan.nitems=hi-lo;
+        plan.items=global.items; // overwrite the item scratch, units owns the original
+        qsort(units+lo,hi-lo,sizeof(*units),cmp_unit_priority);
+        for (int64_t i=lo; i<hi; i++) {
+            PlanItem item=units[i].item;
+            item.first-=first; item.last-=first;
+            plan.items[i-lo]=item;
+        }
+        SeedEpoch epoch={plan,first,budget,counts,rows,offsets,index,e==0,e+1==epochs};
+        align_with_queue(f,occ,gdb,adapter,layout,rank,ranks,&epoch,genome);
+    }
+    free(cuts); free(units); free(counts); free(index); free(rows); free(offsets);
+    task_plan_free(&global); seed_factors_free(f); free_kmer_adapter(adapter,layout);
 }
 
 int main(int argc, char *argv[])
@@ -1439,7 +1591,24 @@ int main(int argc, char *argv[])
                     my_rank, task_path);
     }
     t0 = now_s();
-    align_with_queue(use_product ? &factors : NULL, &occ, gdb, &kmer_table, &payload_layout, my_rank, world_size);
+    int64_t epoch_budget=0;
+    if (my_rank==ROOT && getenv("PGA_SEED_EPOCH_BYTES")) {
+        char *end;
+        errno=0;
+        epoch_budget=strtoll(getenv("PGA_SEED_EPOCH_BYTES"),&end,10);
+        if (errno || *end || epoch_budget<=0 || epoch_budget>INT64_MAX/8) {
+            fprintf(stderr,"invalid PGA_SEED_EPOCH_BYTES\n");
+            MPI_Abort(MPI_COMM_WORLD,6);
+        }
+    }
+    MPI_Bcast(&epoch_budget,1,MPI_INT64_T,ROOT,MPI_COMM_WORLD);
+    SharedGenome shared_genome;
+    if (epoch_budget)
+        align_bounded(use_product ? &factors : NULL,&occ,gdb,&kmer_table,&payload_layout,
+                      my_rank,world_size,epoch_budget,&shared_genome);
+    else
+        align_with_queue(use_product ? &factors : NULL,&occ,gdb,&kmer_table,&payload_layout,
+                         my_rank,world_size,NULL,&shared_genome);
     double t_pair_search = now_s() - t0;
     Pair_Task_Hook = NULL;
     if (Pair_Task_File != NULL) fclose(Pair_Task_File);
