@@ -1,8 +1,6 @@
 # State / handoff
 
-PR #22 integrates the optional occurrence-level sparse product on f342355. The executable benchmarked was fbf494d. All scheduled pairs have matching sorted fixed-reference PAFs. See [the benchmark results](spgemm-results.md) for job IDs, cutoffs, timing and memory. The last four allocations completed with exit 0:0. No production tests needed rerunning to collect these results.
-
-Next experiment on a separate branch: release task/block-ordered producer storage before the alignment queue, keeping complete giant halos and whole-giant cleanup. The 16-node human f=100 fit is unverified.
+Count-only cd63ece passed the full yeast f=100 comparison (62637825). Human census 62637838 measured 893,784,806,949 directed seeds, 10.57 TiB of producer bytes and a largest halo-expanded item of 1,048,049,704 bytes. See [the placement assessment](human-f100.md). The 16-node window allocation alone exceeds available memory. A guarded 32-node full experiment, 62653445, was submitted. Next action is to verify its outcome against the census and retain any failure diagnostics. PR #22 and streaming code live on separate branches.
 
 Historical environment/results below are retained as archival context.
 

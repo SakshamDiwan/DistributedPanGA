@@ -1,0 +1,61 @@
+# Human chr6, 90 haplotypes, f=100
+
+**16 CPU nodes cannot hold the production seed windows.** At a fixed 128 MPI ranks the lightest of the 16 nodes needs 655.04 GiB just for its producers. The 32-node placement fits the working memory model. Its busiest node needs 349.27 GiB for producer storage, and the estimated peak including workers, shared genome and reserves is 448.46 GiB. The regular partition advertised 487,802 MiB (476.37 GiB) per node at submission.
+
+## Measurements
+
+The two count-only jobs used the same binary built from cd63ece. The yeast gate (62637825, 8 ranks, 17 s) matched full job 62617331 on every producer count, all 28,322 tasks, 37 giants, 5,074 blocks, 4,646 queue items, 10,493,640 largest-item bytes and 3,495,097,341 fetched bytes. The census independently sums the enumerated band bins back to every global task count and aborts on a discrepancy. Its factor traversal also passed the native sanitizer oracle on 682 cases.
+
+Human job **62637838** ran on 16 CPU nodes, eight block-placed ranks per node, for **5 min 20 s**. Input is the indexed assembly in the [fixture manifest](../../jobs/human/MANIFEST.hsapiens90-chr6.txt). Count-only mode never allocated the producer windows. Its maximum sampled whole-node usage was **77.82 GiB**, including the OS. Maximum sparse factor construction and count times were 0.302 s and 46.471 s per rank.
+
+| Exact scheduler quantity | Value |
+|---|---:|
+| Directed seeds, including multiplicities | 893,784,806,949 |
+| Producer bytes, 13 bytes per seed | 11,619,202,490,337 |
+| Active directed tasks / occupied task-band pairs | 1,700,819 / 265,263,748 |
+| Largest task / largest band, seeds | 80,627,982 / 16,846,468 |
+| Giants / blocks / queue items | 4,448 / 698,790 / 79,396 |
+| Largest halo-expanded item, bytes | 1,048,049,704 |
+| Largest one-strand sort allocation, bytes | 967,430,508 |
+| Logical bytes fetched, including halos | 12,649,734,946,797 |
+| Shared forward + reverse genome, bytes per node | 31,012,769,012 |
+
+## Full-run placement model
+
+Both placements use the same 128 ordered producers, prefix ownership and global queue. The 16-node producer distribution was measured from logged host names. The 32-node distribution regroups the same ranks in contiguous groups of four. At each rank, producer bytes ranged from 75.37 to 89.38 GiB (median 84.72 GiB).
+
+| Node quantity, GiB | 16 × 8 ranks | 32 × 4 ranks |
+|---|---:|---:|
+| Producer min / median / max | 655.04 / 677.38 / 688.77 | 318.30 / 337.62 / 349.27 |
+| Projected maximum at fill | 746.58 | 395.18 |
+| Projected maximum at band planning | 782.06 | 427.28 |
+| Projected maximum at alignment / cleanup | 808.25 | 448.46 |
+| File-backed worker phase after unmap, excluding residual file cache | 119.48 | 99.18 |
+
+The model sums actual producer bytes on each node. Fill adds measured pre-fill rank RSS. Planning includes the live genome, task arrays, local band allocation growth, owner copies, giant temporaries and up to two 1-GiB collective buffers per rank. Partial histogram flushes can overestimate native band-record counts. The worker estimate allows every rank to retain the largest item, two strand buffers and the largest sort array, 3.83 GiB per worker. Across phases the model includes the highest measured startup node usage (34.0 GiB) and a further 1 GiB per rank for runtime/MPI. It allows 16 GiB per node for chaining, raw group results and cleanup. Cleanup depends on alignments and that allowance is an estimate. The 32-node peak leaves 27.91 GiB below the partition limit. The guard also maintains a runtime floor of 32 GiB of physical MemAvailable. Node samples and Slurm's allocatable memory use different denominators.
+
+The file-backed prototype still maps, fills and reorders the complete 10.57 TiB of seeds before unmapping; workers then read 11.50 TiB of logical ranges. The low worker-phase projection cannot establish a safe 16-node fill or planning peak. The next memory optimization should bound the producer working set during fill and planning, with direct writes partitioned by task and giant block. Measured maximum item size is under 1 GiB; changing the halo or splitting single bands has lower priority.
+
+## Reproduce
+
+From the feasibility checkout, build with the Perlmutter CPU environment and stage the Slurm scripts. The full-job binary should come from a clean PR #22 checkout. The full run uses 128 ranks, an isolated scratch directory, a fresh placement gate and a quota check. Every run records its binary hash, build and environment. The prior human reference in the fixture is f=10. No independent human f=100 reference has been certified.
+
+```bash
+bash jobs/spgemm/stage-build.sh
+export PGA_COUNT_BIN="$SCRATCH/pga-spgemm-build-$(git rev-parse HEAD)/pga-mpi-merge"
+export PGA_REPO="$PWD"
+cp jobs/human/{07_count,08_full}.sbatch "$HOME/pga-jobs/human/"
+cd "$HOME/pga-jobs/human"
+y=$(sbatch --parsable -q debug -N1 -n8 --ntasks-per-node=8 -c32 -t 00:15:00 07_count.sbatch yeast)
+export PGA_COUNT_GATE="$SCRATCH/pga-spgemm-$y/validation"
+h=$(sbatch --parsable --dependency=afterok:$y --kill-on-invalid-dep=yes 07_count.sbatch human)
+# After completion, regenerate all rank/node rows in bytes.
+export PGA_CENSUS_DIR="$SCRATCH/pga-spgemm-$h"
+for n in 16 32; do
+  /usr/bin/python3.11 "$PGA_REPO/jobs/human/placement.py" "$PGA_CENSUS_DIR/merge.err" "$n" --tables "$PGA_CENSUS_DIR/placement"
+done
+export PGA_FULL_BIN="$SCRATCH/pga-spgemm-build-c685142e7a9722c8aadb889b09204e45d0107e7c/pga-mpi-merge"
+sbatch 08_full.sbatch spgemm
+```
+
+The original run directories are `$SCRATCH/pga-spgemm-{62637825,62637838}`. The human directory includes per-rank and per-node tables in `placement/`. The producer and band records in `merge.err` suffice to regenerate them. At full-job submission, CPU allocation m4341 had 1,949 node-hours remaining. User scratch had 447.22 GiB used against 20 TiB and the filesystem reported 14 PiB available. Job 62653445 requested 32 CPU nodes for at most 12 hours.
