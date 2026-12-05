@@ -1,6 +1,6 @@
 # State / handoff
 
-Count-only cd63ece passed the full yeast f=100 comparison (62637825). Human census 62637838 measured 893,784,806,949 directed seeds, 10.57 TiB of producer bytes and a largest halo-expanded item of 1,048,049,704 bytes. See [the placement assessment](human-f100.md). The 16-node window allocation alone exceeds available memory. A guarded 32-node full experiment, 62653445, was submitted. Next action is to verify its outcome against the census and retain any failure diagnostics. PR #22 and streaming code live on separate branches.
+Count-only cd63ece passed the full yeast f=100 comparison (62637825). Human census 62637838 measured 893,784,806,949 directed seeds, 10.57 TiB of producer bytes and a largest halo-expanded item of 1,048,049,704 bytes. See [the placement assessment](human-f100.md). The 16-node window allocation alone exceeds available memory. 32-node job 62653445 exited before MPI when the quota tool queried home storage. Scratch-only preflight 62692858 passed. The corrected SpGEMM/native/file jobs are 62692860/62692861/62692862. Collector 62692916 writes their terminal outcomes. Next action is to inspect its results and compare full-run peaks to the projection. PR #22 and streaming code live on separate branches.
 
 Historical environment/results below are retained as archival context.
 
