@@ -1,5 +1,8 @@
 # State / handoff
 
+Human f=100 count job 62637838 measured 10.57 TiB of producer data at 128 ranks. The 16-node maximum is 688.77 GiB in mapped producer bytes alone. Source 08f01b0 passed fixed-reference and empty file-backed regressions in job 62637239. The guarded 32-node file pilot is 62661834. Next implementation target is a bounded writer during fill and block planning.
+
+
 Streaming research based on PR #22 revision 4c75a0a. [Architecture, results and reproduction](streamed-seed-groups.md). Seed-store experiment b669a81, job 62634079, two CPU nodes. Small6 file retrieval, oversize rejection and matched yeast7 f=100 RMA/file PAFs passed. Unmapping released 390–420 MiB per producer; peak node usage fell 1.53 GiB and wall time grew 2.33×. Bounded fill, oversized-band processing and human feasibility are open.
 
 Next action: measure uncapped task/band and halo-expanded byte histograms at count time to size generation epochs and identify oversized items. PR #22 benchmark accounting is in [the results report](spgemm-results.md).
