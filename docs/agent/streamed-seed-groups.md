@@ -75,3 +75,16 @@ At 128 ranks and a **1 GiB producer budget per rank**, the largest full human ba
 The projected working set is **179.96 GiB/node on 16 nodes** and **129.42 GiB/node on 32**, with the same 128 producers. These are estimates. The calculation carries the largest measured pre-fill rank RSS, at most 1.365 GiB/rank for the compact row index, a 1 GiB window, 3.829 GiB worker capacities, up to 2.675 GiB histogram/collective workspace and another 2 GiB/rank for MPI and replicated structures. It adds the measured startup OS usage, the 28.88 GiB shared genome and a 16 GiB/node allowance for data-dependent chaining and cleanup. It permits overlap of the previous epoch's worker capacities with the next epoch's planning. The separate global histogram pass has explicit hash and exchange limits; the comparable 16-node census peaked at 77.82 GiB. Exact human epoch packing and the eight-replay preflight remain untested. The measured 10.57 TiB full producer floor still rules out 16 nodes for the original RMA path.
 
 Recompute with `python3 jobs/spgemm/project_epochs.py "$SCRATCH/pga-spgemm-62637838/merge.err"`. A bounded human planning-only trial should certify actual epoch sizes and anchor replay counts before requesting another full alignment.
+
+### Fixture measurements
+
+| Yeast7 f=100, 2 nodes × 4 ranks | Job | Epochs | Max producer MiB/rank | Peak RSS GiB/rank | Sampled node peak / increase GiB | Wall s |
+|---|---:|---:|---:|---:|---:|---:|
+| RMA | 62634079 | 1 | 420.17 | 0.886 | 33.95 / 2.67 | 19.14 |
+| Shared file | 62634079 | 1 | 420.17 | 0.827 | 32.42 / 2.96 | 44.67 |
+| 32 MiB producer budget | 62691239 | 14 | 31.52 | ≥0.608 | 28.23 / 1.72 | 22.16 |
+| 64 MiB producer budget | 62691468 | 7 | 63.02 | 0.659 | 27.56 / 1.81 | 22.14 |
+
+The 32 MiB run cut maximum producer storage by **92.5%** and took 3.02 s longer than RMA. The 64 MiB run reduced measured peak rank RSS by **25.6%** versus RMA. Absolute whole-node samples include other system use. The increase column takes the maximum of each host's peak minus its own startup sample. The 32 MiB executable reset process high-water accounting between epochs; its reported rank RSS is a lower bound. The 64 MiB executable preserves the full high-water mark. Each cell is one trial; allocation and cache differences affect time and sampled memory.
+
+All four runs produced 387,984,509 seeds and all 332,904 independently validated sorted PAF rows. The epoch runs reproduced every producer count, 28,322 tasks, 37 giants, 5,074 blocks, 4,646 queue items, 3,495,097,341 fetch bytes and the 10,493,640-byte largest item. Each anchor participated in at most two fill epochs. The global planning pass took 1.92 s (32 MiB) and 1.89 s (64 MiB). Small6 at 2 ranks matched all 24 fixed-reference rows and 13,930 seeds in two epochs with a largest producer window of 29,582 bytes; it took 2.15 s versus 1.64 s for the saved file run. Job 62691468 also passed empty f=2 output, explicit rejection of a one-byte producer or worker budget, and fixed-reference default/file smoke tests. A separate ASan/UBSan test split the tasks at varying offsets and matched all 27,456 exact wire records over 682 synthetic cases. Use `jobs/spgemm/epoch_metrics.py RUN_DIR ...` for the table rows.
