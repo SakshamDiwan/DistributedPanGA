@@ -774,8 +774,18 @@ static void keep_group_result(GroupResults *gr, int64_t giant, int64_t group)
 // 9. Clean-up: each giant's raw group results go to rank (giant % ranks), which joins
 //    them in group (band) order and runs FastGA's step 6 once over the whole giant.
 //    Collective.
-static void cleanup_giants(const GroupResults *gr, int world_size)
+static double cleanup_thread_seconds(void)
 {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts)) return -1;
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
+static void cleanup_giants(const GroupResults *gr, int world_size, int rank,
+                           int64_t first_task, int profile)
+{
+    double start = profile ? now_s() : 0;
+    double pack_cpu = profile ? cleanup_thread_seconds() : 0;
     // int64 sizes and chunked_alltoallv (one Alltoallv when it fits, else rounds with
     // identical bytes), so no per-call 2 GB limit. Each record: 4 int64 header + raw bytes.
     int64_t *scount = calloc(world_size, sizeof(int64_t)), *sdisp = calloc(world_size, sizeof(int64_t));
@@ -795,7 +805,10 @@ static void cleanup_giants(const GroupResults *gr, int world_size)
         if (gr->res[k].len) memcpy(dst + sizeof(hdr), gr->raw + gr->res[k].off, gr->res[k].len);
         spos[d] += (int64_t) sizeof(hdr) + gr->res[k].len;
     }
+    double packed = profile ? now_s() : 0;
+    if (profile) pack_cpu = cleanup_thread_seconds() - pack_cpu;
     xchg_exchange_sizes(scount, rcount, MPI_COMM_WORLD);
+    double sized = profile ? now_s() : 0;
     int64_t rtot = 0;
     for (int r = 0; r < world_size; r++) rtot += rcount[r];
     uint8 *rbuf = malloc((size_t) rtot + 1);
@@ -807,6 +820,8 @@ static void cleanup_giants(const GroupResults *gr, int world_size)
         chunked_alltoallv(scount, rcount, 1, xchg_round_budget_from_env(),
                           &xs, &xd, MPI_COMM_WORLD, &st);
     }
+    double received = profile ? now_s() : 0;
+    double local_cpu = profile ? cleanup_thread_seconds() : 0;
     // unpack, order by (giant, group), join each giant's groups and clean up
     int64_t nin = 0, capin = 64;
     GroupResult *in = malloc(capin * sizeof(GroupResult));
@@ -836,6 +851,15 @@ static void cleanup_giants(const GroupResults *gr, int world_size)
         for (int64_t c = a; c < b; c++) { memcpy(joined + p, rbuf + in[c].off, in[c].len); p += in[c].len; }
         stageb_cleanup(joined, len, nl);
         a = b;
+    }
+    if (profile) {
+        local_cpu = cleanup_thread_seconds() - local_cpu;
+        fprintf(stderr, "[cleanup-profile] rank=%d first_task=%lld pack_s=%.6f size_exchange_s=%.6f "
+                        "payload_exchange_s=%.6f local_s=%.6f pack_cpu_s=%.6f local_cpu_s=%.6f "
+                        "group_raw_capacity=%lld group_raw_used=%lld send_bytes=%lld recv_bytes=%lld joined_capacity=%lld\n",
+                rank, (long long)first_task, packed-start, sized-packed, received-sized,
+                now_s()-received, pack_cpu, local_cpu, (long long)gr->raw_cap, (long long)gr->raw_bytes,
+                (long long)stot, (long long)rtot, (long long)jcap);
     }
     free(joined); free(in); free(rbuf); free(sbuf); free(spos);
     free(scount); free(sdisp); free(rcount);
@@ -1229,7 +1253,9 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
 
     // 9. giants' clean-up
     double tcl = now_s();
-    cleanup_giants(&group_results, world_size);
+    const char *profile = getenv("PGA_PROFILE_CLEANUP");
+    cleanup_giants(&group_results, world_size, my_rank, epoch ? epoch->first_task : 0,
+                   profile && !strcmp(profile, "1"));
     double t_clean = now_s() - tcl;
     node_mem_mark("cleanup");
     free(group_results.res); free(group_results.raw);
