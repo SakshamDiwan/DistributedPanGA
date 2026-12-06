@@ -1,6 +1,6 @@
 # State / handoff
 
-Draft #26 has three exact yeast7 ablation allocations (62724095, 62733098, 62733099) and three paired profile allocations at f50 and f100 (62733115, 62733117, 62733172). The 16-node human f100 budgets 1 and 4 GiB each have three exact trials, at medians 5,113.83 and 3,688.15 s and 114.25 and 136.57 GiB/node. The f50 64/128-rank pilots 62739306 and 62733096 match every PAF row. Seven human preflights passed. Other trials remain gated and Slurm collector 62745272 archives post-run manifests and eligible figures. Next action: collect the remaining regular allocations and publish the strong-scaling and expanded budget figures only after three comparable repetitions. [Results](../../report/evaluation/results.md)
+Evaluation paused at the user's request on 2026-12-06 UTC. The file-backed human control 62692862 was cancelled during seed-file setup without a completed PAF. Slurm holds all 16 pending evaluation allocations and both collectors (62745272 and 62692916). Completed results and vector figures are preserved on draft PR #26. Core coverage is 33/45, with three exact trials at 1 and 4 GiB on 16 nodes, three exact f50 trials at eight nodes, and three matched yeast7 ablation and profiling allocations. The 64/128/256-rank f50 pilots matched all 7,652,088 rows. Next action on explicit resume: reconcile the compute budget and prioritize the two f50 repeats each at 16 and 32 nodes. [Results](../../report/evaluation/results.md)
 
 Historical environment/results below are retained as archival context.
 
