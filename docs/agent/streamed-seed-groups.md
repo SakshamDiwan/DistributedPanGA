@@ -275,4 +275,17 @@ The recorded 16-node preflight gives exact payloads for each producer in each of
 | 4 | 26 | 3.638 | 27.861 |
 | 8 | 13 | 7.134 | 54.923 |
 
-This calculation models the existing boundaries joined in order. The greedy planner at a larger budget can choose different boundaries. The estimates cover seed payloads only. More live giant results and cleanup exchange buffers can grow as epochs are combined, and the queue mixes a different set of long and short items. The four-epoch primates14 result supports testing a larger human budget in planning-only mode before a new full alignment.
+This calculation models the existing boundaries joined in order. The greedy planner at a larger budget can choose different boundaries. The estimates cover seed payloads only. More live giant results and cleanup exchange buffers can grow as epochs are combined, and the queue mixes a different set of long and short items. The four-epoch primates14 result motivated the 4 GiB human preflight.
+
+Planning-only job **62716729** ran the original human binary (ecc6efd) on 16 nodes × 8 ranks. It completed in **5:16** and reproduced all 128 census totals across **26 epochs** with identical boundaries across ranks. Every budget check passed. The largest producer window was **3,906,741,657 bytes** (3,725.759 MiB), and maximum simultaneous producer payload was **27.861 GiB/node**. At most two fill visits per anchor are planned. The new greedy boundaries differ from the consecutive-epoch estimate, even though the rounded payload peaks agree.
+
+| Planning metric | 1 GiB 62693841 | 4 GiB 62716729 |
+|---|---:|---:|
+| Epochs / max fill visits per anchor | 102 / 2 | 26 / 2 |
+| Planned simultaneous producer payload, GiB/node | 7.297 | 27.861 |
+| Global epoch planning, s | 236.043 | 240.329 |
+| Sampled planning peak, GiB/node | 69.618 | 89.931 |
+| Largest increase over each host's startup sample, GiB | 43.869 | 44.823 |
+| Full alignment model, GiB/node | 179.96 | 203.96 |
+
+Distributed sort set the peak in both planning jobs. Differences in startup memory account for most of the change in the raw peak. The live-set model increases by 24 GiB, which is eight ranks times the added per-rank budget of 3 GiB. Cleanup and runtime at 4 GiB still require full-run evidence. The 1 GiB workload remains the verified 16-node configuration. File control 62692862 was queued for resources with no scheduled start at collection.
