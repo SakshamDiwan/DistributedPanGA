@@ -55,3 +55,30 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62691595	.	plan	human_chr6	100	spgemm	bounded	8	128	16	1073741824	1	preflight	yes	$SCRATCH/pga-spgemm-62691595	$SCRATCH/pga-spgemm-62691595/PASS	census; no alignment
 62693841	.	plan	human_chr6	100	spgemm	bounded	16	128	8	1073741824	1	preflight	yes	$SCRATCH/pga-spgemm-62693841	$SCRATCH/pga-spgemm-62693841/PASS	census; no alignment
 62716729	.	plan	human_chr6	100	spgemm	bounded	16	128	8	4294967296	1	preflight	yes	$SCRATCH/pga-spgemm-62716729	$SCRATCH/pga-spgemm-62716729/PASS	census; no alignment
+62733075	.	plan	human_chr6	50	spgemm	bounded	16	128	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62733075	$SCRATCH/pga-eval-62733075/PLAN-PASS	placement-matched census
+62733076	.	plan	human_chr6	50	spgemm	bounded	32	256	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62733076	$SCRATCH/pga-eval-62733076/PLAN-PASS	placement-matched census
+62733077	.	plan	human_chr6	100	spgemm	bounded	32	256	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62733077	$SCRATCH/pga-eval-62733077/PLAN-PASS	placement-matched census
+62733078	.	plan	human_chr6	100	spgemm	bounded	16	128	8	8589934592	1	preflight	yes	$SCRATCH/pga-eval-62733078	$SCRATCH/pga-eval-62733078/PLAN-PASS	placement-matched census
+62733079	.	plan	human_chr6	100	spgemm	bounded	16	128	8	17179869184	1	preflight	yes	$SCRATCH/pga-eval-62733079	$SCRATCH/pga-eval-62733079/PLAN-PASS	placement-matched census
+62733092	.	measured	human_chr6	100	spgemm	bounded	16	128	8	1073741824	2	budget	yes	$SCRATCH/pga-eval-62733092	$SCRATCH/pga-eval-62733092/PASS	cross-kernel DistributedPanGA 62692860
+62733093	.	measured	human_chr6	100	spgemm	bounded	16	128	8	1073741824	3	budget	yes	$SCRATCH/pga-eval-62733093	$SCRATCH/pga-eval-62733093/PASS	cross-kernel DistributedPanGA 62692860
+62733094	.	measured	human_chr6	100	spgemm	bounded	16	128	8	4294967296	2	scale_budget	yes	$SCRATCH/pga-eval-62733094	$SCRATCH/pga-eval-62733094/PASS	cross-kernel DistributedPanGA 62692860
+62733095	.	measured	human_chr6	100	spgemm	bounded	16	128	8	4294967296	3	scale_budget	yes	$SCRATCH/pga-eval-62733095	$SCRATCH/pga-eval-62733095/PASS	cross-kernel DistributedPanGA 62692860
+62733096	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733096	$SCRATCH/pga-eval-62733096/PASS	f50 cross-placement comparison candidate
+62733097	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733097	$SCRATCH/pga-eval-62733097/PASS	cross-kernel DistributedPanGA 62692860
+62733098	.	measured	yeast7	100	fastga	rma	2	8	4		2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-rma	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-rma/PASS	pristine 178afcb via 62711840
+62733098	.	measured	yeast7	100	spgemm	rma	2	8	4		2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-rma	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-rma/PASS	pristine 178afcb via 62711840
+62733098	.	measured	yeast7	100	spgemm	bounded	2	8	4	67108864	2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-bounded	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-bounded/PASS	pristine 178afcb via 62711840
+62733098	.	measured	yeast7	100	fastga	bounded	2	8	4	67108864	2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-bounded	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-bounded/PASS	pristine 178afcb via 62711840
+62733099	.	measured	yeast7	100	fastga	rma	2	8	4		3	ablation	no	$SCRATCH/pga-spgemm-62733099/yeast7/fastga-rma	$SCRATCH/pga-spgemm-62733099/yeast7/fastga-rma/PASS	pristine 178afcb via 62711840
+62733099	.	measured	yeast7	100	spgemm	rma	2	8	4		3	ablation	no	$SCRATCH/pga-spgemm-62733099/yeast7/spgemm-rma	$SCRATCH/pga-spgemm-62733099/yeast7/spgemm-rma/PASS	pristine 178afcb via 62711840
+62733099	.	measured	yeast7	100	spgemm	bounded	2	8	4	67108864	3	ablation	no	$SCRATCH/pga-spgemm-62733099/yeast7/spgemm-bounded	$SCRATCH/pga-spgemm-62733099/yeast7/spgemm-bounded/PASS	pristine 178afcb via 62711840
+62733099	.	measured	yeast7	100	fastga	bounded	2	8	4	67108864	3	ablation	no	$SCRATCH/pga-spgemm-62733099/yeast7/fastga-bounded	$SCRATCH/pga-spgemm-62733099/yeast7/fastga-bounded/PASS	pristine 178afcb via 62711840
+62733115	.	profile	yeast7	50	spgemm	bounded	2	8	4	67108864	1	profile_on	no	$SCRATCH/pga-eval-62733115/f50/on	$SCRATCH/pga-eval-62733115/f50/on/PASS	corrected f50 reference
+62733115	.	profile	yeast7	50	spgemm	bounded	2	8	4	67108864	1	profile_off	no	$SCRATCH/pga-eval-62733115/f50/off	$SCRATCH/pga-eval-62733115/f50/off/PASS	corrected f50 reference
+62733115	.	profile	yeast7	100	spgemm	bounded	2	8	4	67108864	1	profile_on	no	$SCRATCH/pga-eval-62733115/f100/on	$SCRATCH/pga-eval-62733115/f100/on/PASS	pristine 178afcb via 62711840
+62733115	.	profile	yeast7	100	spgemm	bounded	2	8	4	67108864	1	profile_off	no	$SCRATCH/pga-eval-62733115/f100/off	$SCRATCH/pga-eval-62733115/f100/off/PASS	pristine 178afcb via 62711840
+62733117	.	profile	yeast7	50	spgemm	bounded	2	8	4	67108864	2	profile_on	no	$SCRATCH/pga-eval-62733117/f50/on	$SCRATCH/pga-eval-62733117/f50/on/PASS	corrected f50 reference
+62733117	.	profile	yeast7	50	spgemm	bounded	2	8	4	67108864	2	profile_off	no	$SCRATCH/pga-eval-62733117/f50/off	$SCRATCH/pga-eval-62733117/f50/off/PASS	corrected f50 reference
+62733117	.	profile	yeast7	100	spgemm	bounded	2	8	4	67108864	2	profile_on	no	$SCRATCH/pga-eval-62733117/f100/on	$SCRATCH/pga-eval-62733117/f100/on/PASS	pristine 178afcb via 62711840
+62733117	.	profile	yeast7	100	spgemm	bounded	2	8	4	67108864	2	profile_off	no	$SCRATCH/pga-eval-62733117/f100/off	$SCRATCH/pga-eval-62733117/f100/off/PASS	pristine 178afcb via 62711840
