@@ -1,0 +1,363 @@
+\section{Results}\label{sec:results}
+
+\framing{\textbf{Three additions the framing requires.}
+(1) \emph{A table of the product itself}, per dataset and cutoff: sampled
+occurrences $n$, number of columns, nonzeros of $L$ and $R$, seeds in the
+product (measured, and predicted from the column-degree histogram as
+$\sum_q c_q(d_q-1)$), nonzeros of $C$ (tasks), and the share of seeds in the
+heaviest nonzero. Part of this is already in the Questions subsection
+($0.28$, $11.2$ and $894\times10^9$ seed records at $f=10$, 50, 100).
+(2) \emph{The prediction check}: predicted against measured seed volume for
+the three cutoffs. If the histogram predicts 10.6\,TB before the run, the
+matrix view has earned its place in the title.
+(3) \emph{A regime comparison}: one small table placing this product next to
+read overlap and protein search (rows, nonzeros of the output, seeds per
+nonzero, share of time in the apply step), with the other columns taken from
+the cited papers.}
+
+\framing{\textbf{Rename columns and stages.} In Table~\ref{tab:pipeline},
+``Extraction'' becomes ``Build'', ``Sort'' becomes ``Partition'', ``Seed
+counting'' becomes ``Symbolic'', and ``Alignment'' should be split into
+``Numeric'' (writing seeds), ``Plan'' and ``Apply'', since the framing
+separates the multiply from the apply. Report the multiply (symbolic plus
+numeric) and the apply as two totals; that the apply takes 69 to 95\% is
+itself a point of contrast with other sparse-product workloads.}
+
+
+\begin{table*}[!t]
+\caption{Datasets. yeast7 is seven \textit{S.~cerevisiae} strains; the
+primate and human sets are chromosome~6 assemblies from the PGGB benchmark
+collection~\cite{pggbdata}. Contigs are the GDB's gap-free sequences.
+Alignments are those of the bug-fixed FastGA at the default $f=10$, which
+every DistributedPanGA run reproduces. Aligned bases are the summed lengths
+of these alignments (PAF block length); one input base is counted once for
+every alignment it is part of.}\label{tab:datasets}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Dataset & Bases & Sequences & Contigs & FastGA alignments & Aligned bases \\
+\midrule
+yeast7 & 83.4\,Mbp & 112 & 119 & 43,126 & 0.55\,Gbp \\
+primates4.chr6 & 672.5\,Mbp & 4 & 100 & 1,547,869 & 4.67\,Gbp \\
+primates14.chr6 & 2.63\,Gbp & 52 & 82 & 4,578,682 & 137.9\,Gbp \\
+hsapiens90.chr6 & 15.51\,Gbp & 1,410 & 1,422 & 1,375,292 & 642.7\,Gbp \\
+\botrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\caption{DistributedPanGA time per stage, in seconds, at $f=10$. ``Seed
+counting'' is the first merge pass; ``Alignment'' covers writing the seeds,
+planning, aligning, joining split tasks and PAF output. Each stage is its
+slowest rank's time; ``Total'' is their sum. ``Slowest/avg.'' is the slowest
+rank's aligning time divided by the average rank's. Single runs.}\label{tab:pipeline}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Dataset & Nodes & Ranks & Extraction & Sort & Seed counting & Alignment & Total & Slowest/avg. \\
+\midrule
+% jobs 62272805-62272808 (cleanup1), 62268363 (balance1, f10 at 512 ranks)
+yeast7 & 1 & 8 & 0.20 & 0.47 & 0.79 & 9.19 & 10.65 & 1.00 \\
+primates4.chr6 & 1 & 16 & 2.04 & 5.11 & 1.90 & 53.49 & 62.53 & 1.05 \\
+primates14.chr6 & 4 & 64 & 3.51 & 9.02 & 1.85 & 249.87 & 264.25 & 1.02 \\
+hsapiens90.chr6 & 4 & 64 & 6.23 & 21.42 & 2.97 & 88.58 & 119.20 & 1.01 \\
+hsapiens90.chr6 & 32 & 512 & 3.30 & 7.76 & 0.55 & 25.74 & 37.35 & 1.04 \\
+\botrule
+\end{tabular}
+\end{table*}
+
+\subsection{Experimental setup}\label{sec:results:setup}
+
+We ran DistributedPanGA and FastGA on the four pangenomes in
+Table~\ref{tab:datasets} and compared their output and their running time.
+DistributedPanGA ran on one to 32 nodes; FastGA, which uses threads on a
+single machine, ran on one node. All runs used dedicated CPU nodes on
+Perlmutter, each with 128 cores and 512\,GB of memory, of which about
+504\,GB is available to programs. We write GB for $2^{30}$ bytes and TB for
+$2^{40}$ bytes throughout. Both tools used FastGA's default parameters
+unless a cutoff $f$ is given.
+
+\todo[R7]{Missing detail: node CPU model, compiler and flags, Cray MPICH
+version, FastGA commit, file system for the GDB and scratch, and the
+\texttt{srun} binding flags for both tools.}
+
+A run with $P$ ranks on $n$ nodes places
+$P/n$ ranks on each node and pins each rank to an equal share of the node's
+cores. The earlier multi-node load-balancing runs use 16 ranks per node.
+The later kernel and memory experiments state their placements separately.
+A rank is single-threaded except during the local $k$-mer sort, which uses
+four threads.
+
+\todo[R3]{Explain the 16-rank-per-node choice for the earlier load-balancing
+runs and document the placement selected for each final scaling series.}
+
+\todo[R2]{``Equal core counts'' is not exact while the sort uses four threads
+per rank. Either run the sort single-threaded for these comparisons or say
+so in the captions.}
+
+We report the time of each of four stages and their sum, the total time:
+extraction; the distributed sort; seed counting (the first pass of the
+merge); and the alignment stage, which covers writing the seeds, planning,
+aligning, joining split tasks and PAF output. Each stage's time is its
+slowest rank's. Table~\ref{tab:pipeline} uses one run per configuration.
+The later experiments report independently timed whole-pipeline wall time
+from MPI launch through final PAF conversion. GDB preparation and offline
+sorting for the PAF comparison are outside that timer.
+
+\todo[R2]{Complete three independent runs for each configuration
+selected for the final scaling figures and report the median and spread.}
+
+FastGA ran on one node with $t$ threads. Its time is the sum of
+\texttt{GIXmake}, \texttt{FastGA} and \texttt{ALNtoPAF}. On the yeast and
+primate datasets, \texttt{GIXmake} accepts at most 32 threads, so for
+$t>32$ it ran with 32, and \texttt{FastGA} crashes at startup with 125 or
+more threads, so we measured it up to $t=64$.
+
+\todo[R2]{Baseline: on hsapiens90.chr6 FastGA was measured only at 16 and 32
+threads. Add 64 threads, document thread binding and the scratch location,
+and report the \texttt{GIXmake} and \texttt{FastGA} crashes upstream.}
+
+ \texttt{FAtoGDB} is excluded because both tools
+start from the same GDB.
+
+\subsection{Correctness}\label{sec:results:correct}
+
+The original comparisons against the fixed FastGA cover yeast7,
+primates4.chr6, primates14.chr6 and hsapiens90.chr6 at $f=10$ and
+hsapiens90.chr6 at $f=50$. We compare complete sorted PAF rows, including
+duplicates. The later 64-, 128- and 256-rank human $f=50$ runs agree
+byte for byte with one another. At $f=100$, a pristine standalone FastGA
+run certifies the yeast7 comparison. The human $f=100$ runs use the
+distributed reference, which agrees byte for byte across the native
+and SpGEMM materialized kernels.
+
+\framing{The matrix view offers a check for $f=100$ that needs no
+reference: the product is a multiset, so its seed count per nonzero must be
+identical at every rank count and must equal the histogram prediction. Add
+that, plus identical PAF across rank counts and repeated runs under the
+dynamic queue.}
+
+
+The earlier report of one missing alignment in the 64-rank human run was
+this FastGA bug: released FastGA's output depends on the order in which it
+processes tasks, and DistributedPanGA processes them in a different order.
+
+\yifan[R1]{Missing one alignment in the rank-64 case is weird. It makes me feel
+there may be a race or something that could also affect the rank-4 runs.}
+
+\subsection{Load balance and time on the same nodes}\label{sec:results:balance}
+
+Table~\ref{tab:pipeline} gives the current version's time per stage.
+Alignment takes 69--95\% of the total, and the slowest rank's aligning time
+is at most 1.05 times the average.
+
+Table~\ref{tab:previous} compares the current version with the previous
+one, which assigned whole contig pairs to ranks by length product. The gain
+grows with how uneven the alignment work is: on primates14.chr6 the slowest
+rank used to take 6.59 times the average, and the alignment stage is now
+4.6$\times$ faster. yeast7 is too small to benefit: the fixed costs of
+planning and of the shared sequence copy outweigh the gain.
+
+\begin{table}[!htb]
+\caption{Previous version (static assignment of contig pairs) against the
+current version, $f=10$, same rank counts; times in seconds. Previous
+alignment and total times from one run each (same FastGA fix); its
+slowest/avg.\ from Section~6 of the previous draft.}\label{tab:previous}
+\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Alignment stage} & \multicolumn{2}{c}{Slowest/avg.} & \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Dataset & Ranks & Previous & Current & Previous & Current & Total speedup \\
+\midrule
+% previous: jobs 62197061/4/6/8 (original pipeline + FastGA fix)
+yeast7 & 8 & 6.6 & 9.2 & -- & 1.00 & 0.87$\times$ \\
+primates4.chr6 & 16 & 58.8 & 53.5 & 1.70 & 1.05 & 1.13$\times$ \\
+primates14.chr6 & 64 & 1,153.7 & 249.9 & 6.59 & 1.02 & 4.44$\times$ \\
+hsapiens90.chr6 & 64 & 157.8 & 88.6 & 1.49 & 1.01 & 1.57$\times$ \\
+\botrule
+\end{tabular}
+\end{table}
+
+\todo[R5]{Add a scaling study over haplotype subsets of hsapiens90.chr6 (11, 22, 45,
+90) at a fixed cutoff, with ranks scaled to the measured alignment work. It
+shows how cost grows with the number of haplotypes, which no current table
+does.}
+
+\subsection{Comparison with FastGA}\label{sec:results:fastga}
+
+Table~\ref{tab:fastga} gives FastGA's time per step. These runs used released
+FastGA; the fixed FastGA takes the same time to within 1\% (the
+\texttt{FastGA} step on primates4.chr6, primates14.chr6 and hsapiens90.chr6
+at 32 threads: 105.5, 1,427 and 1,333\,s fixed against 105.7, 1,424 and
+1,326\,s released).
+
+\begin{table}[!htb]
+\caption{FastGA (released) time per step on one node, in seconds. Each yeast
+and primate row is the run with the median total time of three.
+\texttt{GIXmake} builds the index, \texttt{FastGA} aligns and
+\texttt{ALNtoPAF} writes PAF. Each hsapiens90.chr6 row is one run, and both
+use the same 16-thread \texttt{GIXmake} build.}\label{tab:fastga}
+\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Dataset & Threads & \texttt{GIXmake} & \texttt{FastGA} & \texttt{ALNtoPAF} & Total \\
+\midrule
+yeast7 & 1 & 9.05 & 72.32 & 0.20 & 81.57 \\
+yeast7 & 2 & 5.59 & 42.09 & 0.12 & 47.80 \\
+yeast7 & 4 & 3.32 & 24.29 & 0.08 & 27.69 \\
+yeast7 & 8 & 2.42 & 15.07 & 0.06 & 17.55 \\
+\midrule
+primates4.chr6 & 4 & 23.95 & 272.65 & 1.51 & 298.12 \\
+primates4.chr6 & 8 & 19.62 & 171.21 & 1.78 & 192.61 \\
+primates4.chr6 & 16 & 18.94 & 129.69 & 0.79 & 149.42 \\
+\midrule
+primates14.chr6 & 16 & 67.50 & 2,611.25 & 6.01 & 2,684.77 \\
+primates14.chr6 & 32 & 83.18 & 1,452.68 & 5.33 & 1,541.20 \\
+primates14.chr6 & 64 & 79.96 & 1,401.42 & 5.15 & 1,486.52 \\
+\midrule
+% hsapiens90 rows: added by hand from jobs 61244453 (GIXmake -T16), 61255430, 61244455 (one run each).
+hsapiens90.chr6 & 16 & 400.39 & 1,069.81 & 10.22 & 1,480.42 \\
+hsapiens90.chr6 & 32 & 400.39 & 1,330.71 & 5.83 & 1,736.93 \\
+\botrule
+\end{tabular}
+\end{table}
+
+With the same number of cores on one node, DistributedPanGA is
+1.6$\times$ faster than FastGA on yeast7 (8 cores: 10.65\,s against
+17.55\,s) and 2.4$\times$ on primates4.chr6 (16 cores: 62.53\,s against
+149.42\,s). With 64 ranks on four nodes it is 5.6$\times$ faster than
+FastGA's fastest one-node run on primates14.chr6 (264.25\,s against
+1,486.52\,s at 64 threads) and 12.4$\times$ on hsapiens90.chr6 (119.20\,s
+against 1,480.42\,s at 16 threads); these two compare four nodes with one.
+
+\todo[R2]{FastGA with 32 threads is slower than with 16 (1,330.71\,s against
+1,069.81\,s for the \texttt{FastGA} step). A single run with this anomaly
+cannot be the baseline for the headline speedup. Rerun with documented
+binding and explain it.}
+
+\subsection{Human chromosome 6 at higher cutoffs}\label{sec:results:human}
+
+hsapiens90.chr6 holds 90 human haplotypes of chromosome~6 from the same
+collection~\cite{pggbdata}: 15.51\,Gbp in 1,410 sequences and 1,422
+contigs. Raising the cutoff $f$ keeps more seeds per $k$-mer group and
+makes both tools much slower.
+
+\paragraph{$f=50$.} The fixed FastGA takes 4 hours 7 minutes (14,812\,s) with
+32 threads on one node, peaks at 34.1\,GB, and produces 7,652,088
+alignments, which DistributedPanGA reproduces at every rank count.
+Table~\ref{tab:f50} gives its strong scaling from 4 to 32 nodes. At 64
+ranks the previous version took 1,189.0\,s in the alignment stage and the
+current one 987.5\,s, on the same nodes. A later build, which sizes the
+bookkeeping for split tasks by their expected work, brings 512 ranks to
+181.3\,s in the alignment stage and 203.5\,s in total, 73$\times$ less than
+FastGA's one-node run.
+
+\begin{table}[!htb]
+\caption{hsapiens90.chr6 at $f=50$, alignment stage in seconds, 16 ranks per
+node, one build for all rows; efficiency relative to 64 ranks.}\label{tab:f50}
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Ranks & Nodes & Alignment stage & Speedup & Efficiency \\
+\midrule
+% jobs 62203661-62203664 (defaults3)
+64 & 4 & 988.8 & 1.00$\times$ & 100\% \\
+128 & 8 & 523.1 & 1.89$\times$ & 95\% \\
+256 & 16 & 303.6 & 3.26$\times$ & 81\% \\
+512 & 32 & 193.7 & 5.10$\times$ & 64\% \\
+\botrule
+\end{tabular}
+\end{table}
+
+Efficiency falls at 512 ranks because steps that do not shrink with more
+ranks (building the shared sequence copy, about 22\,s, and the cost
+estimate, about 12\,s) become a large part of a stage whose aligning takes
+115\,s per rank.
+
+\todo[R5]{Table~\ref{tab:f50} starts at four nodes and reports the alignment stage
+only. Add one and two nodes if memory allows, 64 nodes, total times, and
+the same series at $f=100$ from the smallest node count that fits.}
+
+In a separate bounded SpGEMM series at eight ranks per node and
+4\,GB per rank, the whole pipeline took a median of 953.10\,s on
+8 nodes (three runs, range 951.01--954.08\,s). The 16- and 32-node
+pilots took 508.96 and 278.66\,s, respectively. All five runs
+matched the complete 7,652,088-row distributed PAF. The two larger
+placements have one observation each. The count-only pass found
+11,221,858,173 directed seeds.
+
+\paragraph{$f=100$.} The count-only pass found 893,784,806,949 directed
+seed records, which occupy 10.57\,TB at 13 bytes per record if fully
+materialized.
+FastGA reached 475\,GB on a 512\,GB node and was killed after 17 minutes,
+while loading the first of its seed parts. DistributedPanGA finishes on 32
+nodes (512 ranks) in 1,278.5\,s (21.3 minutes) and produces 21,625,819
+alignments. Extraction takes 3.30\,s, the sort 7.74\,s, seed counting
+47.94\,s and the alignment stage 1,235.96\,s, and the slowest rank aligns
+within 1.002 times the average. Splitting the k-mers at 12 rather than 5
+bases (Section~\ref{sec:alg:mpi}) nearly halved this run, from 2,394\,s
+to 1,278.5\,s, with identical output: with whole 5-base buckets one rank held
+4.5 times the average seeds, and every step before alignment waited for it.
+
+\framing{Present this as the evaluation of the lemma's partition: the same
+product, two column partitions (whole 5-base buckets against splits down to
+12 bases), balance 4.5 against 1.09, time 2,394\,s against 1,278.5\,s,
+identical output. It is the experiment that shows the matrix-level design
+choice matters.}
+
+At 128 ranks on 32 nodes, a matched materialized comparison used
+the same executable and placement for both kernels. Native seeding
+took 3,307.36\,s and peaked at 425.34\,GB/node. SpGEMM took
+2,830.60\,s and peaked at 424.00\,GB/node. Both runs reproduced the
+same 21,625,819 sorted PAF rows. The earlier 512-rank result uses
+a different build and rank density.
+
+Bounded SpGEMM completed the same full output on 16 nodes with
+128 ranks (Table~\ref{tab:bounded-f100}). Increasing the producer
+budget from 1 to 4\,GB/rank reduced the epoch count from 102 to 26
+and the median wall time by 27.9\%, while increasing median
+peak node memory by 22.32\,GB. The 8\,GB result is a single pilot.
+The node peak is the largest one-second sample across nodes,
+including system memory. We compare complete distributed PAFs
+for this cohort.
+
+\begin{table}[!htb]
+\caption{Bounded SpGEMM on human chr6 at $f=100$ with 16 nodes
+and eight ranks per node. Wall time includes PAF conversion.
+Rows with three trials report medians.}\label{tab:bounded-f100}
+\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+GB/rank & Trials & Wall (s) & Peak GB/node & Epochs \\
+\midrule
+1 & 3 & 5,113.83 & 114.25 & 102 \\
+4 & 3 & 3,688.15 & 136.57 & 26 \\
+8 & 1 & 3,330.54 & 163.56 & 13 \\
+\botrule
+\end{tabular}
+\end{table}
+
+At 1\,GB, wall time ranged from 5,102.88 to 5,113.89\,s and
+node peaks from 114.15 to 114.82\,GB. At 4\,GB the ranges were
+3,684.25 to 3,700.86\,s and 135.90 to 137.33\,GB.
+
+\paragraph{Matched yeast7 ablation.}
+Across three allocations at $f=100$ with two nodes and eight
+ranks, median whole-pipeline times were 20.80\,s for native
+materialized, 22.70\,s for native bounded, 18.69\,s for SpGEMM
+materialized and 21.72\,s for SpGEMM bounded. Both bounded modes
+used a 64\,MiB/rank budget and lowered maximum producer storage
+from 420.17 to 63.02\,MiB/rank. Sampled node-peak ranges overlapped
+across all four modes. All runs matched the 332,904-row pristine
+standalone FastGA PAF.
+
+\paragraph{Queue cost and one-sided communication.}
+In the profiled yeast7 runs, the predicted and measured service
+times of held-out queue items had Spearman correlations of 0.408
+at $f=50$ and 0.410 at $f=100$. Mean absolute errors were 10.98
+and 14.89\,ms. Claims, index and seed reads, and their flushes
+accounted for a mean 0.118 and 0.125\,s per rank, respectively,
+or about 1.3\% and 1.0\% of measured worker service. These
+intervals are separate from time spent in collectives.
+
+\todo[R4]{Extend the cost comparison to larger inputs. Report the
+largest task's seed share.}
