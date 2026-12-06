@@ -41,7 +41,7 @@ Remote fraction uses physical host placement and requested MPI payload bytes, in
 
 ## Human coverage
 
-The historical 16-node f100 1 GiB and 4 GiB anchors are both exact against the saved 32-node native and SpGEMM controls. The 4 GiB anchor reached 137.33 GiB/node in 3,700.86 s, versus 114.82 GiB/node in 5,113.89 s at 1 GiB. Each is a single measured execution until its two queued repetitions pass. No cross-rank f50 result is certified yet. The coverage table records each outstanding experiment.
+The historical 16-node f100 1 GiB and 4 GiB anchors are both exact against the saved 32-node native and SpGEMM controls. The 4 GiB anchor reached 137.33 GiB/node in 3,700.86 s, versus 114.82 GiB/node in 5,113.89 s at 1 GiB. The 1 GiB cohort now has three exact trials. The 4 GiB anchor is the only completed trial at that budget at this snapshot. No cross-rank f50 result is certified yet. The coverage table records each outstanding experiment.
 
 Ten additional repetitions are queued behind the pilot gates. They cover f50 at 16 and 32 nodes, f100 at 32 nodes, and f100 at 16 nodes with 8 and 16 GiB. These ten repetitions are about 170–250 projected node-hours. Already submitted human jobs account for about 200–300 more expected hours, plus planning time. Counts and time estimates depend on pilot elapsed results and their exact gates.
 
@@ -62,4 +62,4 @@ The f50 materialized model at 16 nodes is 95.17 GiB/node before headroom. Jobs 6
 
 Both new plans matched all 128 producer counts in the independent census and kept the same halo-expanded worker gate. The modeled numbers include reserve assumptions and cannot substitute for the full pilots.
 
-Collector **62745272** waits for the human trial roster to reach terminal states and refreshes the manifest and eligible figures under `$SCRATCH/pga-eval-62745272`. It verifies the 64-rank f50 candidate byte for byte against the certified 256-rank result. The first f100 1 GiB repetition (62733092) started on Dec 6 UTC. Other human alignment jobs await allocations or prerequisite output gates.
+Collector **62745272** waits for the human trial roster to reach terminal states and refreshes the manifest and eligible figures under `$SCRATCH/pga-eval-62745272`. It verifies the 64-rank f50 candidate byte for byte against the certified 256-rank result. The two 1 GiB repetitions 62733092 and 62733093 passed against the full saved f100 PAF and completed in 1:26:05 and 1:25:54 allocated elapsed. Including 62694424, median pipeline wall was 5,113.83 s [5,102.88, 5,113.89], median sampled peak node memory 114.25 GiB [114.15, 114.82] and median peak rank RSS 23.327 GiB [23.260, 23.373]. The first 4 GiB repetition 62733094 entered the pipeline. Other human jobs await allocation or prerequisite correctness gates.
