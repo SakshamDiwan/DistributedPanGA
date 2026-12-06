@@ -217,6 +217,7 @@ def profiles(rows, output, coverage):
         ax.set(xscale="log", yscale="log", xlabel="Predicted item service (s)", ylabel="Measured item service (s)",
                title=f"f={f} · Spearman {fit['spearman']:.2f}")
         ax.legend(loc="lower right")
+    fig.suptitle("Yeast7 · held-out scheduler items · 2 nodes × 4 ranks")
     save(fig, output, "predicted_vs_actual_queue_cost")
     fig, (rma_ax, sync_ax) = plt.subplots(1, 2, figsize=(7.15, 3.0), layout="constrained")
     for i, row in enumerate(metric_rows):
@@ -242,6 +243,7 @@ def profiles(rows, output, coverage):
     sync_ax.set_xlabel("Mean rank time (s)")
     sync_ax.set_title("Coordination and collectives")
     sync_ax.legend(loc="best")
+    fig.suptitle("Yeast7 · 64 MiB producer epochs · 2 nodes × 4 ranks")
     save(fig, output, "mpi_rma_and_synchronization")
 
 
