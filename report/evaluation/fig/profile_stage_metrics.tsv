@@ -1,2 +1,3 @@
-frequency	job_id	wall_s	global_plan_s	factor_s	count_s	fill_s	cost_s	split_s	queue_s	fetch_s	sort_s	align_s	clean_s	final_sort_s	convert_s
-50	62733172	17.16	1.733	0.05	0.273	1.66	0.832	0.2	0.328	0.104	2.125	9.39	0.068	0.05	0.146
+frequency	job_id	wall_s	driver_extract_s	driver_sort_s	driver_merge_s	driver_alignments_s	global_plan_s	factor_s	count_s	fill_s	cost_s	split_s	queue_s	fetch_s	sort_s	align_s	clean_s	final_sort_s	convert_s
+50	62733172	17.16	0.206135	0.493637	0.506959	14.608438	1.733	0.05	0.273	1.66	0.832	0.2	0.328	0.104	2.125	9.39	0.068	0.05	0.146
+100	62733172	21.68	0.207969	0.496391	0.535823	18.944929	1.882	0.049	0.304	1.841	1.098	0.105	0.357	0.114	2.354	13.1	0.224	0.047	0.142

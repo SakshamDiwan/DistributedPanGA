@@ -1,0 +1,46 @@
+# Measured results and open gates
+
+Only cohorts with three independent output-certified allocations appear in performance PDFs. The manifest includes one-trial controls, aborted tests, preflights, and queued jobs. The profile tables select one median-wall allocation per cutoff and keep that trial's whole pipeline and all stage fields together.
+
+## Matched yeast7 four-way ablation
+
+All arms at f=100 matched the 332,904-row pristine 178afcb PAF and every normalized native producer range. On two nodes × four ranks per node, trials 62724095, 62733098 and 62733099 used the same eaa144c executable. The 64 MiB cap yielded seven epochs and at most two fill visits per anchor. Memory includes the operating system and reports the largest per-node sample.
+
+| Mode | Wall s, median [range] | Peak node GiB, median [range] | Median peak rank GiB | Producer MiB/rank | Median node-hours |
+|---|---:|---:|---:|---:|---:|
+| Native RMA | 20.80 [19.64, 20.84] | 28.23 [26.32, 30.23] | 0.883 | 420.17 | 0.01156 |
+| Native bounded | 22.70 [22.69, 23.18] | 27.66 [25.94, 30.23] | 0.627 | 63.02 | 0.01261 |
+| SpGEMM RMA | 18.69 [18.66, 19.14] | 28.42 [26.70, 30.71] | 0.897 | 420.17 | 0.01038 |
+| SpGEMM bounded | 21.72 [21.70, 22.19] | 27.56 [25.84, 29.95] | 0.633 | 63.02 | 0.01207 |
+
+Producer storage fell 85.0% and median rank RSS fell about 29% for both kernels. Whole-node ranges overlap across all four modes. SpGEMM RMA had the lowest wall times. At this size the producer saving is a small component of total sampled node memory. Job 62724359 independently validated all four modes on primates4 f=10 against the corrected reference. Its higher bounded node peaks remain a single-allocation observation.
+
+## Queue cost and MPI overhead
+
+Jobs 62733115, 62733117 and 62733172 paired profile on/off runs using the same b89e511 binary and 64 MiB epochs. All paired PAFs were identical to the archive for that cutoff. Repeat 2 used profile-on first. The paired wall-time changes for f=50 were −9.02%, +6.88% and −6.59%; for f=100 they were +0.18%, −2.21% and −0.28%. These three pairs give no resolved positive timing penalty at the trial's noise level. The initial attempt to submit the third job hit the debug QOS submit limit before receiving a job ID. Job 62733172 was accepted once slots freed.
+
+The predictor is the actual scheduled item's sum of capped band counts, including the scheduler's calculated block costs for a giant window. No post-alignment outcomes enter the estimate. The four-fifths training split fits median service seconds per cost unit; the remaining fifth holds out queue indices divisible by five within each epoch. The plotted y value is the measured reimport, sort and alignment interval including raw group extraction. It excludes one-sided fetching and whole-giant cleanup. Identity is the pair of global epoch first task and queue index.
+
+| Metric, median-wall profiled trial 62733172 | f=50 | f=100 |
+|---|---:|---:|
+| Items / holdout items | 4,716 / 945 | 4,646 / 932 |
+| Pearson / Spearman correlation | 0.234 / 0.408 | 0.289 / 0.410 |
+| Absolute error, mean ms | 10.98 | 14.89 |
+| Sum of absolute errors / sum of measured service | 73.1% | 63.1% |
+| Overlap with measured slowest decile | 20.2% | 21.5% |
+| Atomic claims / metadata gets / seed gets | 4,764 / 37,728 / 37,728 | 4,702 / 37,168 / 37,168 |
+| Logical seed payload / remote portion, GB | 3.166 / 1.583 | 3.495 / 1.748 |
+| Mean rank time in direct claim, index and seed calls and flushes, s | 0.118 | 0.125 |
+| Mean worker alignment service per rank, s | 9.365 | 13.047 |
+| Mean rank time in cleanup size exchange, s | 0.049 | 0.167 |
+| Mean rank time in window release, s | 0.283 | 0.310 |
+
+The scheduler sizes batches toward a target cost, causing many estimates to cluster while actual service varies. The largest held-out f=50 giant-window error was 171 ms observed versus 9.6 ms predicted. At f=100 the largest error was 174 ms versus 15.7 ms. The same pre-alignment cost can therefore hide large differences in sorting and alignment work. Keep the top residuals in `fig/cost_outliers.tsv`.
+
+Remote fraction uses physical host placement and requested MPI payload bytes, including repeated halo data. The counters do not measure fabric bytes. The measured issue intervals include request setup software. Flush intervals include MPI completion and runtime bookkeeping. Direct RMA was about 1.3% and 1.0% of mean timed worker service, respectively, on this small matched placement. Those proportions do not extrapolate to human. The separate primates14 profile in PR #23 found that per-epoch arrival skew increased time inside the first cleanup collective by 472.12 s per rank at 128 MiB. That waiting is distinct from direct one-sided RMA or payload exchange.
+
+## Human coverage
+
+The historical 16-node f100 1 GiB and 4 GiB anchors are both exact against the saved 32-node native and SpGEMM controls. The 4 GiB anchor reached 137.33 GiB/node in 3,700.86 s, versus 114.82 GiB/node in 5,113.89 s at 1 GiB. Each is a single measured execution until its two queued repetitions pass. No cross-rank f50 result is certified yet. The coverage table records each outstanding experiment.
+
+The smallest remaining core matrix after the submitted jobs pass is two more trials each at f50/16 nodes, f50/32 nodes, f100/32 nodes, f100/16 nodes at 8 GiB and at 16 GiB. These ten repetitions are about 170–250 projected node-hours. Already submitted human jobs account for about 200–300 more expected hours, plus planning time. Counts and time estimates depend on pilot elapsed results and their exact gates.

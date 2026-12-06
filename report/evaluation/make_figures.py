@@ -159,7 +159,7 @@ def budgets(rows, output, coverage):
 
 
 def profiles(rows, output, coverage):
-    fit_rows, metric_rows, paired, stage_rows = [], [], [], []
+    fit_rows, metric_rows, paired, stage_rows, outliers = [], [], [], [], []
     profiles_by_f = {}
     for f in (50, 100):
         on_raw = select(rows, {"profile_on"}, frequency=f)
@@ -183,16 +183,23 @@ def profiles(rows, output, coverage):
         trial = sorted((r for r in on if r["job_id"] in pairs), key=lambda r: float(r["wall_s"]))[len(pairs)//2]
         root = Path(trial["result_path"].replace("$SCRATCH", os.environ["SCRATCH"], 1))
         data, fit, mpi = queue_profile(root)
+        for item in sorted(data, key=lambda r: abs(r["observed_s"] - r["predicted_s"]), reverse=True)[:5]:
+            outliers.append(dict(frequency=f, job_id=trial["job_id"], **item))
         fit_rows.append(dict(frequency=f, job_id=trial["job_id"], **fit))
         metric_rows.append(dict(frequency=f, job_id=trial["job_id"], **mpi))
         stages = stage_profile(root)
-        stage_rows.append(dict(frequency=f, job_id=trial["job_id"], wall_s=trial["wall_s"], **stages))
+        with (root / "pga-mpi-merge.timing.csv").open() as src:
+            timing, = csv.DictReader(src)
+        driver = {f"driver_{key}": timing[key] for key in
+                  ("extract_s", "sort_s", "merge_s", "alignments_s")}
+        stage_rows.append(dict(frequency=f, job_id=trial["job_id"], wall_s=trial["wall_s"], **driver, **stages))
         profiles_by_f[f] = (data, fit)
         write_table(output / f"held_out_queue_items_f{f}.tsv", data)
     write_table(output / "cost_metrics.tsv", fit_rows)
     write_table(output / "rma_metrics.tsv", metric_rows)
     write_table(output / "profiling_overhead.tsv", paired)
     write_table(output / "profile_stage_metrics.tsv", stage_rows)
+    write_table(output / "cost_outliers.tsv", outliers)
     if not profiles_by_f:
         return
     fig, axs = plt.subplots(1, len(profiles_by_f), figsize=(7.15, 3.2), squeeze=False, layout="constrained")
@@ -217,10 +224,10 @@ def profiles(rows, output, coverage):
             rma_ax.bar(x+k, issue, color=BLUE, label="Issue" if i+k == 0 else None)
             rma_ax.bar(x+k, flush, bottom=issue, color=ORANGE, label="Completion" if i+k == 0 else None)
     rma_ax.set_xticks([4*i+j for i in range(len(metric_rows)) for j in range(3)],
-                      [label for r in metric_rows for label in (f"Claim\nf{r['frequency']}", "Index", "Payload")])
+                      [label for r in metric_rows for label in (f"Claim\nf{r['frequency']}", "Index", "Seeds")], fontsize=7)
     rma_ax.set_ylabel("Mean rank time (s)")
     rma_ax.set_title("One-sided requests")
-    rma_ax.legend(loc="best")
+    rma_ax.legend(loc="upper left", fontsize=7)
     columns = [("queue_publish_s", "Publication"), ("cleanup_size_exchange_s", "Size exchange"),
                ("cleanup_payload_exchange_s", "Payload exchange"), ("window_release_s", "Window release")]
     for i, row in enumerate(metric_rows):
