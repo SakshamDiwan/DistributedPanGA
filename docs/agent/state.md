@@ -1,6 +1,6 @@
 # State / handoff
 
-Human f=100 full bounded 62694424 (ecc6efd) completed in 5,113.89 s on 16 nodes, with 114.82 GiB peak/node and 23.327 GiB max rank RSS. Comparator 62694430 matched all 21,625,819 complete PAF rows to 32-node SpGEMM 62692860 (2,830.60 s, 424.00 GiB/node). Independent human FastGA f=100 gold is unavailable. Native RMA 62692861 matched the same PAF in 3,307.36 s at 425.34 GiB/node. File control 62692862 and collector 62692916 are pending. The materialized producer windows alone exceed the 16-node limit. The 4 GiB preflight 62716729 passed with 26 epochs. Next action: collect the file-backed comparison when Slurm allocates nodes. [Results](human-f100.md)
+Human f=100 full bounded 62694424 (ecc6efd) completed in 5,113.89 s on 16 nodes, with 114.82 GiB peak/node and 23.327 GiB max rank RSS. Comparator 62694430 matched all 21,625,819 complete PAF rows to 32-node SpGEMM 62692860 (2,830.60 s, 424.00 GiB/node). Independent human FastGA f=100 gold is unavailable. Native RMA 62692861 matched the same PAF in 3,307.36 s at 425.34 GiB/node. File control 62692862 was cancelled after 11:00:29 before any completed fill; collector 62692916 was cancelled and the summary regenerated directly. The materialized producer windows alone exceed the 16-node limit. The 4 GiB preflight 62716729 passed with 26 epochs. Next experiment is to compare the 26-epoch plan with the validated 102-epoch bounded baseline at the same 16-node placement. [Results](human-f100.md)
 
 Historical environment/results below are retained as archival context.
 

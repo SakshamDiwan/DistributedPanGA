@@ -1,6 +1,16 @@
 # Human chr6, 90 haplotypes, f=100
 
-**16 CPU nodes cannot hold the production seed windows.** At a fixed 128 MPI ranks the lightest of the 16 nodes needs 655.04 GiB just for its producers. The 32-node placement fits the working memory model. Its busiest node needs 349.27 GiB for producer storage, and the estimated peak including workers, shared genome and reserves is 448.46 GiB. The regular partition advertised 487,802 MiB (476.37 GiB) per node at submission.
+**Sixteen nodes ran the complete human f=100 alignment using bounded producer epochs.** The 1 GiB-per-rank configuration peaked at 114.82 GiB/node. Keeping every producer seed live would require 655.04–688.77 GiB/node for those buffers alone at the same 128 ranks. The regular partition's allocation ceiling was 476.37 GiB/node.
+
+| Completed configuration | Slurm job | Pipeline wall | Sampled peak GiB/node |
+|---|---:|---:|---:|
+| 32 nodes, materialized SpGEMM | 62692860 | 2,830.60 s | 424.00 |
+| 32 nodes, materialized native FastGA | 62692861 | 3,307.36 s | 425.34 |
+| 16 nodes, bounded SpGEMM | 62694424 | 5,113.89 s | 114.82 |
+
+The three configurations produced identical sorted PAF bytes, 21,625,819 rows. Comparison job 62694430 checked the bounded result. Each configuration ran once. The human f=100 independent standalone reference remains unavailable.
+
+**Shared-file control.** Slurm recorded 62692862 as cancelled by the account after 11:00:29. Logs reached planning and contain zero completed seed-fill records, worker summaries or PAF comparisons. No cause inside file reservation, mapped fill or writeback can be isolated from these logs. The 53.79 GiB maximum reported at a completed stage is a partial observation. Collector 62692916 was also cancelled. The terminal summary was regenerated directly with `summarize_full.py` and is in `$SCRATCH/pga-f100-terminal-62692860.kGuTFF/results.jsonl`. No cancelled configuration was resubmitted.
 
 ## Measurements
 
@@ -112,6 +122,6 @@ Job **62692861** completed in 55:59 on 32 nodes × 4 ranks. It used the same c68
 | Fill with window setup / cost / split, s | 737.51 / 274.57 / 51.93 | 366.47 / 273.84 / 53.67 |
 | Alignment including seed sort / cleanup, s | 1,964.04 / 29.38 | 1,967.65 / 29.33 |
 
-SpGEMM cut pipeline wall by 14.4% with nearly the same memory peak. Its combined seed-kernel time was 60.8% lower. The native-kernel peak was 23.12 GiB below its 448.46 GiB/node projection. These comparisons use one allocation per mode. All three human PAFs agree across the two DistributedPanGA kernels and the two storage/placement configurations. An independent standalone FastGA f=100 reference remains unavailable. The 32-node file-backed job **62692862** and collector **62692916** await completion.
+SpGEMM cut pipeline wall by 14.4% with nearly the same memory peak. Its combined seed-kernel time was 60.8% lower. The native-kernel peak was 23.12 GiB below its 448.46 GiB/node projection. These comparisons use one allocation per mode. All three human PAFs agree across the two DistributedPanGA kernels and the two storage/placement configurations. An independent standalone FastGA f=100 reference remains unavailable. The terminal file-backed outcome is recorded above.
 
-**4 GiB producer preflight.** Planning-only 62716729 passed on 16 nodes × 8 ranks. All 128 producers matched the census, with 26 epochs, at most two fill visits per anchor, and 27.861 GiB/node of planned concurrent seed payload. Measured planning peak was 89.931 GiB/node, with a maximum increase of 44.823 GiB over host startup. The full-run estimate is 203.96 GiB/node. The only measured 16-node alignment uses the 1 GiB budget. File control 62692862 remains queued for resources, with no scheduled start. [Detailed results](https://github.com/SakshamDiwan/DistributedPanGA/blob/research/streamed-seed-groups/docs/agent/streamed-seed-groups.md)
+**4 GiB producer preflight.** Planning-only 62716729 passed on 16 nodes × 8 ranks. All 128 producers matched the census, with 26 epochs, at most two fill visits per anchor, and 27.861 GiB/node of planned concurrent seed payload. Measured planning peak was 89.931 GiB/node, with a maximum increase of 44.823 GiB over host startup. The full-run estimate is 203.96 GiB/node. The only measured 16-node alignment uses the 1 GiB budget. [Detailed results](https://github.com/SakshamDiwan/DistributedPanGA/blob/research/streamed-seed-groups/docs/agent/streamed-seed-groups.md)
