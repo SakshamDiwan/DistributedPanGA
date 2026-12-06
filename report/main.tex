@@ -26,6 +26,8 @@
 \usepackage{algorithmicx}
 \usepackage{algpseudocode}
 \usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
 
 %%%% Theorem styles
 \theoremstyle{thmstyleone}
@@ -38,6 +40,11 @@
 \newtheorem{definition}{Definition}
 
 \raggedbottom
+\renewcommand{\topfraction}{.9}
+\renewcommand{\bottomfraction}{.7}
+\renewcommand{\textfraction}{.1}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
 
 \setlength\floatsep{10pt plus 2pt minus 2pt}
 \setlength\textfloatsep{10pt plus 2pt minus 2pt}
@@ -45,9 +52,11 @@
 
 \newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
 
+\newcommand{\Pending}[1]{\par\smallskip\noindent\textbf{Pending result.} #1\par\smallskip}
+
 \begin{document}
 
-\title[DistributedPanGA]{DistributedPanGA: distributed pangenome self-alignment that reproduces FastGA}
+\title[DistributedPanGA]{DistributedPanGA: bounded-memory distributed pangenome self-alignment}
 
 %% \author* and \affil* mark the corresponding author and affiliation.
 \author[1]{\fnm{Saksham} \sur{Diwan}}\email{sd966@cornell.edu}
@@ -66,29 +75,23 @@
 
 \affil[3]{\orgdiv{Applied Mathematics and Computational Research Division}, \orgname{Lawrence Berkeley National Laboratory}, \orgaddress{\street{1 Cyclotron Road}, \city{Berkeley}, \postcode{94720}, \state{California}, \country{USA}}}
 
-%% Bioinformatics structured abstract (150 words recommended in total)
-% \abstract{\textbf{Motivation:} Self-aligning a pangenome of $H$ haplotypes with FastGA finds matches across all haplotype pairs in a single scan of one sorted $k$-mer table, so the scan grows as $O(H \cdot L)$ rather than the $O(H^2 \cdot L)$ of explicit all-pairs alignment~\cite{fastga,garrison}. The table itself, however, grows with $H \cdot L$ and soon exceeds the memory of a single node. Distributing it across nodes removes that limit, but the result is only useful if it reproduces FastGA's alignments exactly.
-%
-% \textbf{Results:} DistributedPanGA partitions FastGA's index, seed generation and alignment across MPI ranks while keeping FastGA's alignment code. On yeast and primate pangenomes of 83\,Mbp to 2.63\,Gbp, every run is byte-identical to FastGA and, at equal core counts, 1.0--1.9$\times$ faster. On 90 human haplotypes of chromosome~6 (15.5\,Gbp), four nodes finish in 180\,s against FastGA's fastest measured one-node time of 1,480\,s; output is identical at 32 ranks, while at 64 ranks one of 1.38 million alignments is missing and is under investigation. Alignment dominates the run time, and its uneven cost across ranks limits further scaling.
-%
-% \textbf{Availability and Implementation:} DistributedPanGA is implemented in C with MPI and is available at \url{https://github.com/SakshamDiwan/DistributedPanGA}. Benchmark pangenomes are from Zenodo~\cite{pggbdata}. \TODO{license and archived release}
-%
-% \textbf{Contact:} egarris5@uthsc.edu, gg434@cornell.edu
-%
-% \textbf{Supplementary Information:} Supplementary data are available at \textit{Bioinformatics} online.}
-
-\abstract{Aligning all haplotypes of a pangenome against each other with
-FastGA takes one scan of a single sorted $k$-mer table~\cite{fastga,garrison},
-but FastGA runs on one node, so its running time is bounded by that node's
-cores. DistributedPanGA spreads FastGA's index, seed generation
-and alignment across MPI ranks, keeps FastGA's alignment code, and must
-reproduce FastGA's output exactly. On yeast and primate pangenomes, every run
-is byte-identical to FastGA and, at equal core counts, up to 1.9$\times$
-faster. On 90 human chromosome-6 haplotypes, 32 ranks on four nodes
-reproduce FastGA's output exactly in 291\,s, against 1,480\,s for FastGA's
-fastest measured one-node run; 64 ranks take 180\,s but miss one of 1.38
-million alignments, which is under investigation. Alignment dominates the run time, and its uneven cost
-across ranks limits further scaling.}
+%% Working abstract. Revisit the final sentence after the human scaling gates.
+\abstract{\textbf{Motivation:} Pangenome graph construction can require
+aligning every assembled haplotype against the rest. Sharing the sorted index
+amortizes seed discovery across pairs, but frequent adaptive prefixes can
+produce more seeds than a distributed implementation can retain in memory.
+\textbf{Results:} DistributedPanGA separates the seed-generation kernel from
+producer storage and dynamically schedules FastGA alignment work across MPI
+ranks. We express adaptive seeds as a sparse occurrence product and bound
+producer storage by generating one epoch of complete tasks at a time.
+On 90 human chromosome-6 haplotypes at cutoff 100, bounded SpGEMM completed
+on 16 nodes. Three 4\,GiB/rank trials used a median 136.57\,GiB per node and
+matched all 21,625,819 rows of the distributed materialized reference.
+Independent standalone validation covers selected yeast and primate
+fixtures with the documented reference versions.
+\textbf{Availability and implementation:}
+\url{https://github.com/SakshamDiwan/DistributedPanGA}.
+\textbf{Contact:} gg434@cornell.edu.}
 
 \maketitle
 
@@ -102,6 +105,11 @@ across ranks limits further scaling.}
 \input{sec/implementation}
 \input{sec/results}
 \input{sec/discussion}
+
+\begin{appendices}
+\input{sec/evaluation-appendix}
+\end{appendices}
+\clearpage
 
 \backmatter
 

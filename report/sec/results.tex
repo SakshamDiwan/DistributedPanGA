@@ -1,9 +1,210 @@
 \section{Results}\label{sec:results}
 
-\input{sec/saksham/results-setup}
+\subsection{Correctness and reference scope}\label{sec:results:correctness}
+We verify the seed relation and final output separately. The sanitized
+count/fill oracle compared both kernels with the actual native merge
+over 682 cases and 27,456 directed records per kernel, checking task
+counts, offsets and multiplicity. Native bounded regression cases also
+covered ordered seed bytes, masks, cutoff boundaries, nesting,
+duplicate payloads and both orientations. Multi-rank tests checked
+orientation, task ranges, halo coverage and duplicate-preserving output
+on the fixtures. Testing output across placements additionally
+exercises giant cleanup and rank-local conversion.
 
-\input{sec/saksham/results-small}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Certified PAF references for the measurements in this draft.
+Standalone means independently built FastGA.
+Human references are complete distributed outputs.}
+\label{tab:correctness}
+\begin{tabular}{@{}lrlr@{}}
+\toprule
+Dataset & $f$ & Reference kind & Matched rows \\
+\midrule
+small6 & 10 & Pristine standalone & 24 \\
+yeast7 & 50 & Corrected standalone & 185,710 \\
+yeast7 & 100 & Pristine standalone & 332,904 \\
+primates4.chr6 & 10 & Corrected standalone & 1,547,869 \\
+primates14.chr6 & 10 & Corrected standalone & 4,578,682 \\
+hsapiens90.chr6 & 50 & Distributed, cross-placement & 7,652,088 \\
+hsapiens90.chr6 & 100 & Distributed, cross-kernel & 21,625,819 \\
+\botrule
+\end{tabular}
+\end{table}
 
-\input{sec/harshaan/results-human}
+The standalone pristine revision is \texttt{178afcb}. The historical
+self-straddle correction clears both coordinate pairs when skipping a
+self-hit that straddles the main diagonal. The corrected and pristine
+primate references differ in complete PAF rows. For primates4, 218
+rows are pristine-only and 602 corrected-only. For primates14 the
+counts are 528 and 1,654. These differences predate the isolated
+ONE schema-parser guards. Independent builds with and without the
+guards produced identical complete small6 and yeast7 outputs and
+converted archived pristine primate alignments identically. The guards
+protect definition-comment indexing and skip a zero-byte copy for
+an empty field list. They are separate from the alignment correction.
+The human $f=50$ references agreed across 64, 128 and 256 ranks.
+The $f=100$ reference agrees across the measured distributed native
+and SpGEMM paths. Table~\ref{tab:correctness} gives the current
+boundary of independent standalone validation.
 
-\input{sec/harshaan/results-scaling}
+\subsection{Extraction and four-way ablation}
+On the earlier one-node yeast7 pipeline, window packing reduced
+extraction from 49.8 to 1.5\,s at one rank and from 28.6 to 0.2\,s
+at eight ranks. All 20 A/B runs matched the historical FastGA
+reference at its default cutoff. These timings isolate the earlier
+extraction change. The four-way experiment below uses the later
+dynamic queue and cutoff 100.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{evaluation/fig/yeast7_four_way_ablation.pdf}
+\caption{Matched kernel and storage comparison on yeast7 ($f=100$).
+All four modes ran in each of three allocations with the same
+\texttt{eaa144c} build, two nodes, eight ranks and 64\,MiB per producer
+in bounded mode. Points are individual observations. Summaries show
+the median and observed range. All arms matched the pristine
+standalone PAF and the reference producer ranges.}
+\label{fig:ablation}
+\par\smallskip\noindent\footnotesize Alt text: The two bounded modes
+reduce producer storage substantially, while total node peaks
+overlap. Materialized SpGEMM has the smallest wall times.
+\end{figure}
+
+Median whole-pipeline times for native RMA, native bounded, SpGEMM
+RMA and SpGEMM bounded were 20.80, 22.70, 18.69 and 21.72\,s,
+respectively (Fig.~\ref{fig:ablation}). The producer maximum fell
+from 420.17 to 63.02\,MiB per rank in both bounded modes, an 85.0\%
+reduction. Median peak rank RSS fell about 29\%. Median sampled
+node peaks were 28.23, 27.66, 28.42 and 27.56\,GiB, with overlapping
+ranges. A single matched primates4 allocation also passed the
+corrected reference for all four modes. Despite lower producer
+storage, the bounded modes reached slightly higher total node peaks
+on that placement. Genome, worker and cleanup lifetimes matter
+when producer storage is a small part of the node peak.
+
+\subsection{Human memory feasibility and budget sensitivity}
+The human $f=100$ census measured 893,784,806,949 directed seeds with
+13 bytes per seed. The materialized payload averages about
+676\,GiB/node on 16 nodes, exceeding the 476.37\,GiB Slurm limit of
+the evaluated CPU placement before other allocations. The two
+materialized controls used 32 nodes at a common 128-rank placement
+and the same \texttt{c685142} build. Native RMA took 3,307.36\,s
+at 425.34\,GiB/node. SpGEMM RMA took 2,830.60\,s at 424.00\,GiB/node.
+Both are single trials and matched the complete distributed PAF.
+These results support a matched materialized kernel comparison.
+Comparing either to the bounded 16-node runs changes placement
+and build.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.91\linewidth]{evaluation/fig/human_budget_sensitivity.pdf}
+\caption{Replicated human $f=100$ budget sensitivity on 16 CPU nodes
+and 128 ranks, with the same SpGEMM bounded build and placement.
+Both axes are measured. The separate 8\,GiB pilot has one observation
+and appears in Table~\ref{tab:humanbudget}.}
+\label{fig:budget}
+\par\smallskip\noindent\footnotesize Alt text: The 4\,GiB budget
+finishes sooner and has a higher node-memory peak than the 1\,GiB
+budget across three trials per budget.
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Human $f=100$ bounded SpGEMM at 16 nodes and 128 ranks.
+Numbers are medians and observed ranges for $n=3$, or the single
+observation for $n=1$. Node peaks are measured, distinct from
+planning projections.}
+\label{tab:humanbudget}
+\begin{tabular}{@{}rrl l r@{}}
+\toprule
+GiB/rank & $n$ & Pipeline wall, s & Node peak, GiB & Epochs \\
+\midrule
+1 & 3 & 5,113.83 [5,102.88, 5,113.89] & 114.25 [114.15, 114.82] & 102 \\
+4 & 3 & 3,688.15 [3,684.25, 3,700.86] & 136.57 [135.90, 137.33] & 26 \\
+8 & 1 & 3,330.54                     & 163.56                 & 13 \\
+\botrule
+\end{tabular}
+\end{table}
+
+Moving from 1 to 4\,GiB reduced the median pipeline wall time by
+27.9\% and increased median sampled total memory by 22.32\,GiB/node
+(Fig.~\ref{fig:budget}). All six complete runs agree with the
+distributed reference. The 8\,GiB pilot was 9.7\% faster than the
+4\,GiB median and used an additional 26.99\,GiB/node. Its
+single-observation status precludes a replicated optimum claim.
+The 16\,GiB run reached planning only and provides no measured
+full-alignment time or memory point.
+
+\subsection{Cost prediction and MPI communication}
+To assess the pre-alignment scheduler cost, we pair the exact
+queue-item estimate with that item's timed reimport, sort and
+alignment service. Fetch and whole-giant cleanup are timed
+separately. Within each representative trace and cutoff, one fifth
+of each epoch's items are held out by queue index. The other items
+calibrate one median seconds-per-cost-unit multiplier. Only
+histogram features available before alignment enter the predictor.
+At $f=50$ and $f=100$ the held-out Spearman correlations are
+0.408 and 0.410, with mean absolute errors of 10.98 and 14.89\,ms.
+The corresponding sums of absolute errors divided by sums of
+measured service are 73.1\% and 63.1\%. Predicted and observed
+slowest deciles overlap by 20.2\% and 21.5\%. Many estimated costs
+cluster near the queue target even when actual service times differ.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{evaluation/fig/predicted_vs_actual_queue_cost.pdf}
+\caption{Predicted versus measured queue-item service for yeast7.
+Each point is one held-out item in the median-wall profiled allocation
+(job 62733172). Calibration is done within cutoff, and the diagonal
+denotes equality. The plotted service includes reimport, sorting
+and alignment.}
+\label{fig:cost}
+\par\smallskip\noindent\footnotesize Alt text: At both cutoffs,
+measured service covers a broader range than the clustered cost
+estimates, with giant-window outliers.
+\end{figure}
+
+The same traces distinguish queue claims, metadata gets, seed
+gets and completion. At $f=50$ and $f=100$ the direct RMA calls and
+flushes sum to 0.118 and 0.125\,s per rank on average, about 1.3\%
+and 1.0\% of measured worker service. Logical seed payload is
+3.166 and 3.495\,GB, with about half requested from a different
+node at this placement. Volume is counted at the MPI request
+interface, including repeated halos. It does not measure
+wire traffic. Issue time includes call-loop work, and completion
+time can include progress and bookkeeping. Across three paired
+runs the profile-on/off changes ranged from $-9.02\%$ to $+6.88\%$
+at $f=50$ and from $-2.21\%$ to $+0.18\%$ at $f=100$. These samples
+do not resolve a consistent positive instrumentation penalty.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{evaluation/fig/mpi_rma_and_synchronization.pdf}
+\caption{Communication and synchronization on yeast7. Direct
+one-sided issue and completion, synchronization inside MPI and
+worker service use separate intervals. Logical payload classification
+uses the recorded host placement. Rank means and cumulative
+intervals are distinct from the end-to-end critical path.}
+\label{fig:rma}
+\par\smallskip\noindent\footnotesize Alt text: Direct claims, index
+and seed fetches occupy a small part of average worker time.
+Cleanup and window release have separate contributions.
+\end{figure}
+
+Arrival at a collective can dominate its elapsed interval. In the
+matched primates14 profile, RMA, 128\,MiB and 512\,MiB bounded
+SpGEMM took 503.45, 1,046.99 and 583.93\,s. Mean time in the first
+cleanup size exchange was 15.88, 487.99 and 61.87\,s, while local
+cleanup CPU stayed near 5.1\,s. This decomposition ties much of the
+low-budget penalty to rank-arrival skew. At human scale, the 1 and
+4\,GiB runs each requested 12.650\,TB of logical seed payload at
+128 ranks. In the original instrumented pair, their mean
+claim, metadata and payload intervals combined were 25.11 and
+13.00\,s per rank, while the cumulative arrival-skew proxy dropped
+from 1,827.78 to 515.78\,s. The human timers aggregate issue and
+completion and do not resolve physical network traffic.
+
+\input{sec/pending-evaluation}

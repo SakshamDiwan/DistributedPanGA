@@ -1,3 +1,45 @@
-\input{sec/saksham/intro}
+\section{Introduction}\label{sec:intro}
 
-\input{sec/saksham/prior}
+All-to-all sequence alignments establish which regions of assembled
+haplotypes are homologous and can provide the input to pangenome graph
+construction~\cite{pggb}. Running a separate aligner for every haplotype
+pair repeatedly scans the same input. FastGA instead indexes selected
+occurrences and discovers adaptive seed hits with a linear scan of sorted
+$k$-mer tables~\cite{fastga}. A self-alignment can share one index across
+the collection~\cite{garrison}. The scan and the output have different
+costs. A common prefix can generate many directed seed records, and
+chaining and extension still have to process the resulting workloads.
+For the 90-haplotype human chromosome-6 input studied here, cutoff $f=100$
+produces $8.94\times 10^{11}$ directed seeds, equivalent to 11.62\,TB of
+materialized producer storage before worker buffers and sequence data.
+
+DistributedPanGA partitions extraction and sorting across MPI ranks and
+uses FastGA-derived chaining, extension and alignment cleanup~\cite{dpanga}.
+Its original alignment pipeline assigned contig pairs statically. The
+dynamic implementation retains seeds by producer and lets workers claim
+contig-pair tasks and diagonal-window groups from a shared queue. Exact
+preallocation removes sender-buffer growth and the bulk seed exchange,
+but keeping one complete producer window per rank can still prevent a run
+at an otherwise useful placement.
+
+We investigate two separate choices. The first replaces the native
+adaptamer traversal with a sparse product over oriented occurrences. The
+second bounds producer storage by filling, using and releasing complete
+epochs of tasks. Either kernel can supply the bounded scheduler. We
+evaluate when these choices change wall time, total sampled node memory
+and communication, with duplicate-preserving PAF comparison against
+explicitly identified references.
+
+\subsection{Related work}
+Closed syncmers select positions based on the smallest short word within a
+longer word~\cite{syncmers}. FastGA uses such a sampling rule and adapts the
+length of each surviving seed to the matching neighbourhood in its sorted
+index~\cite{fastga}. Distributed $k$-mer counting systems such as HySortK
+also partition and sort sequence-derived records~\cite{hysortk}. Alignment
+must additionally preserve individual positions, orientation and
+multiplicity. Sparse matrix multiplication is a standard primitive for
+irregular joins~\cite{spgemm}. ELBA uses sparse matrices for distributed
+contig generation from string graphs~\cite{elba}. Our product describes
+FastGA's directed, variable-length seed relation. The implementation uses
+the structure of that relation to expand accepted prefix intervals
+without forming an occurrence-by-occurrence matrix.

@@ -1,6 +1,189 @@
 \section{Algorithm}\label{sec:algorithm}
 
-\input{sec/harshaan/algorithm-extraction}
-\input{sec/harshaan/algorithm-mpi}
+\subsection{Extraction and distributed sorting}\label{sec:alg:extraction}
+Each rank scans a contiguous range of whole contigs, balanced by
+cumulative length, in windows of up to 10\,Mbp. The FastGA scanner
+selects a 12-mer whose minimum canonical 8-mer under its fixed order
+occurs at an end, with the original tie handling. A selected position
+$j$ can emit a forward 40-mer starting at $j$ and a reverse-complement
+40-mer ending at $j+12$ in half-open coordinates. A strand is omitted
+when the 40-mer would cross a contig boundary. The record stores the
+packed word, mask, coordinate, contig and strand. The reverse coordinate
+is an end coordinate.
 
-\input{sec/saksham/alg-alignment}
+Extraction packs 40-mers directly from the sequence already in memory.
+The scan carries state across windows and retains 40 bases of left
+context. Forward words crossing a nonfinal window's right edge can use
+a separate GDB read. This removes most record-by-record file seeks
+while retaining the selection loop and emitted order.
+
+Producers distribute fixed-size records by contiguous prefix ranges
+(Fig.~\ref{fig:pipeline}). The earlier implementation used five-base
+buckets. The dynamic driver uses a global histogram of eight-base
+bins, refining heavy bins into 12-base units. A complete 12-base
+group goes to one producer, so cutoff decisions use the full group.
+Ranks exchange counts and then records, radix-sort their local
+slices, recompute longest common prefixes (LCPs) in bases and check
+rank seams. Staging rounds limit the bytes and displacements passed
+to the 32-bit \texttt{MPI\_Alltoallv} interface, preserving per-peer
+order and destination offsets. With fixed record width and radix
+depth, extraction is linear in the input bases and local radix
+work is linear in the local record count. The largest indivisible
+prefix group limits producer balance.
+
+\begin{figure}[htbp]
+\centering
+\input{fig/pipeline-current}
+\caption{Distributed self-alignment. The two seed kernels share the
+sorted occurrence array and task layout. Storage policy determines
+whether a producer exposes its entire output or one epoch at a time.
+RMA workers consume either layout and return per-rank PAFs.}
+\label{fig:pipeline}
+\par\smallskip\noindent\footnotesize Alt text: A shared GDB feeds extraction and provides contigs for
+alignment. The distributed sort supplies both seed kernels. Native and sparse paths converge on task
+counts, then feed either a full window or repeated bounded windows into
+the same alignment queue.
+\end{figure}
+
+\subsection{Adaptive seeds as a sparse occurrence product}\label{sec:spgemm}
+Let $x_i$ be the packed word of sorted oriented occurrence $i$ on a
+producer. Occurrence identity includes its index, even when two
+records encode identical positions. Write $\ell_i=\mathrm{LCP}(x_{i-1},x_i)$,
+with zero for missing neighbours. The selected adaptive depth is
+$d_i=\max(\ell_i,\ell_{i+1})$ if it is at least 12. In lexicographic order,
+all matches to a prefix form one contiguous interval, so a longest
+shared prefix is attained by an adjacent occurrence. Let $I_i$ be the
+entire interval sharing $x_i[1:d_i]$. The native merge accepts the
+anchor when $|I_i|<f$ and the anchor passes its mask test. Frequency
+counts all members before masking and includes the anchor. A rejected
+depth does not trigger a search for another depth.
+
+Let $n$ be the number of local occurrences and $\mathcal{A}$ the selected
+prefix labels $\alpha=(d,s)$ retained after the frequency test. Define
+$L,R\in\mathbb{N}^{n\times|\mathcal{A}|}$ by
+\[
+ \begin{aligned}
+ L_{i\alpha} &=
+ \begin{cases}
+ d_i, & \alpha=(d_i,x_i[1:d_i]),\ |I_i|<f,\ i\text{ mask-eligible},\\
+ 0, & \text{otherwise},
+ \end{cases}\\
+ R_{j\alpha} &=
+ \begin{cases}
+ 1, & x_j[1:d]=s,\ j\text{ mask-eligible at }d,\\
+ 0, & \text{otherwise}.
+ \end{cases}
+ \end{aligned}
+\]
+The mask threshold is $d$ in soft-mask mode and 41 otherwise.
+With $S=LR^\mathsf{T}$, $S_{ij}$ for $i\ne j$ is the emitted
+seed length when nonzero. Since each row of $L$ has at most one
+nonzero, ordinary arithmetic suffices. The diagonal is removed by
+occurrence identity, preserving distinct occurrences at identical
+coordinates and legitimate self-contig matches. For example, three
+words sharing a 12-base prefix, with the first two sharing exactly
+13 bases, select depths $(13,13,12)$. At $f=4$, the product emits
+$(0,1)$ and $(1,0)$ at length 13 and $(2,0)$ and $(2,1)$ at length 12.
+At $f=3$, the 12-base interval is rejected. A symmetric incidence
+product would change these directions.
+
+The implementation stores one depth byte per occurrence and intervals
+grouped by depth. $R$ is implicit in these intervals and the mask
+filter. Row expansion visits each interval and recovers seed payloads
+using the occurrence table. It packs orientation and length together
+and preserves the directed contig pair, strand parity, coordinates and
+duplicate payloads. The first pass counts exact records per task.
+The second writes directly into preassigned task offsets. At fixed
+word length $K=40$ and minimum depth $k_0=12$, interval discovery is
+$O((K-k_0+1)n)$ after sorting. A row with nonzero $L$ examines at most
+$f-2$ other occurrences per expansion before partner masking. Storage
+for the factors scales with occurrences and intervals. Materialized
+producer storage scales with emitted seeds. Bounded execution retains
+the same expansion rule while restricting the task ranges filled.
+
+\subsection{Dynamic scheduling and MPI RMA}\label{sec:alg:alignment}
+The original implementation assigned unordered contig pairs by
+descending contig-length product and sent seeds to the assigned
+rank with a second all-to-all exchange. The dynamic scheduler instead
+separates seed producers from alignment workers. It indexes
+directed tasks by anchor contig, strand parity and partner contig.
+Producers agree on task counts and estimate the cost of task $t$
+from its additive diagonal-band histogram,
+\[
+       \widehat w(t)=\sum_b \min\{h_{tb},30\},
+       \qquad
+       \tau=\frac{\sum_t\widehat w(t)}{512P},
+\]
+where $h_{tb}$ is the number of seeds in band $b$ and $P$ is the
+rank count. Bands span 64 diagonal positions. Small adjacent tasks
+form batches up to the estimated cost target $\tau$. Larger tasks
+are treated as giants and divided into groups of diagonal blocks.
+Workers fetch adjacent halo ranges to give the core edge windows
+their neighbours. Core ownership controls which windows are
+processed. Raw group alignments for a giant are combined for
+whole-giant cleanup, preserving the task-level redundancy decision.
+
+A worker claims the next queue index through
+\texttt{MPI\_Fetch\_and\_op} on a shared counter. It fetches
+producer ranges and then the corresponding seed payloads with
+\texttt{MPI\_Get}. Flush operations delimit completion before a
+worker consumes the data~\cite{mpi}. The worker separates
+orientations, sorts the seed records and calls the FastGA-derived
+chaining and extension routines. Seed and metadata windows stay
+live until all consumers have drained them. The layout eliminates a
+bulk seed redistribution step. It still requests bytes for every
+fetched range, including repeated halo data, and the queue can
+finish unevenly enough to stall cleanup collectives.
+
+\subsection{Bounded epochs and independent native generation}\label{sec:epochs}
+The scheduler counts exactly before allocating producer output.
+Let $n_{rt}$ be the number of seeds producer $r$ emits for task
+$t$, and let $s$ be the seed width in bytes. An indivisible
+scheduler unit $u$ is either a complete ordinary batch or a complete
+giant task. For budget $B$ per producer, the planner scans units in
+task order and packs consecutive units into an epoch $E$ subject to
+\[
+ c(u)=s\max_r\sum_{t\in u} n_{rt},\qquad
+       \sum_{u\in E}c(u)\leq B .
+\]
+The sum of per-unit maxima conservatively bounds each producer's
+actual epoch bytes. The planner rejects an indivisible unit larger
+than $B$ and enforces a limit of eight fill visits per anchor.
+Whole-giant units keep every core, halo and raw alignment needed
+for cleanup in the same epoch. The queue still splits their
+alignment work between workers.
+
+\begin{algorithm}[htbp]
+\caption{Bounded seed production with a shared alignment scheduler}
+\label{alg:epochs}
+\begin{algorithmic}[1]
+\Require Sorted local occurrences, selected seed provider, producer budget $B$
+\State Count seeds per directed task and reduce counts across ranks
+\State Index accepted rows by anchor contig
+\State Build global band costs and complete scheduler units
+\State Partition ordered units into budgeted epochs
+\For{each epoch in task order}
+    \State Allocate exact local seed space for the epoch
+    \State Expand indexed rows into the selected task offsets
+    \State Publish ranges and dynamically align items with halos
+    \State Complete whole-giant cleanup and release the epoch windows
+\EndFor
+\State Merge rank-local results and convert to PAF
+\end{algorithmic}
+\end{algorithm}
+
+The SpGEMM provider derives the anchor index from the implicit
+factors. The native provider instead walks the existing adaptamer
+merge twice, first counting accepted rows by anchor and then storing
+their occurrence and interval descriptors. These walks skip
+partner expansion. Native seed counting still uses the original
+count pass. Both bounded providers expand the same descriptor
+format, preserve row order within an anchor and check regenerated
+task counts and offsets. Boundary anchors may be visited more than
+once, but the index avoids a full occurrence scan in every epoch.
+With $a$ accepted rows and $n$ occurrences, the retained index
+uses $16a+n$ bytes plus contig offsets in the measured build. It can
+remain live alongside producer windows and worker buffers. Band construction
+adds a pass over emitted relationships. Epoch replay adds the
+partner tests of revisited anchors. Each epoch also adds
+publication, queue drain and cleanup synchronization.

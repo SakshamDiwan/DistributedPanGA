@@ -1,0 +1,64 @@
+\subsection{Human rank sensitivity and strong scaling}\label{sec:pending-scaling}
+
+The 16-node rank-density study compares the existing 128-rank
+SpGEMM baseline with native streaming at the same placement and
+with both kernels at 256 ranks. Eight ranks/node at 4\,GiB/rank
+and 16 ranks/node at 2\,GiB/rank both allow up to 32\,GiB of
+producer payload per node. The denser placement uses 16 instead
+of 32 logical CPUs per rank and changes the number of worker,
+adapter and MPI instances. The 128- and 256-rank census models
+project 203.96 and 267.08\,GiB/node on those two 16-node
+placements, respectively. The dense placement has yet to yield a
+measured whole-pipeline peak. The 256-rank census also increases
+the logical requested halo-inclusive volume from 12.650 to
+15.760\,TB. The comparison at fixed nodes and node cap measures
+an operational rank-density choice.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Human $f=100$ rank sensitivity at 16 nodes.
+Pending entries require output certification. The completed
+128-rank baseline used \texttt{ecc6efd}. The proposed pilots use
+the common \texttt{eaa144c} build.}
+\label{tab:pending-density}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Bounded kernel & Ranks & Ranks/node & GiB/rank & Whole-pipeline result \\
+\midrule
+SpGEMM & 128 & 8  & 4 & 3,688.15\,s median, $n=3$ \\
+Native & 128 & 8  & 4 & Pending certified pilot \\
+Native & 256 & 16 & 2 & Pending certified pilot \\
+SpGEMM & 256 & 16 & 2 & Pending certified pilot \\
+\botrule
+\end{tabular}
+\end{table}
+
+\Pending{Insert the certified planning and full-run rows in
+Table~\ref{tab:pending-density}, including node peak, rank RSS,
+producer bytes, epochs and exact PAF comparison. Add a density panel
+after exactness and placement pass. The matched \texttt{eaa144c}
+256-rank pair estimates the kernel contrast. The 128-rank screening
+comparison crosses build revisions.}
+
+The current $f=50$ bounded SpGEMM series at 8 ranks/node and
+4\,GiB/rank has three exact 8-node observations, with median
+953.10\,s and range [951.01, 954.08]\,s. The exact 16- and 32-node
+pilots took 508.96 and 278.66\,s respectively. Those placements
+each have one observation. At $f=100$ the 16-node 4\,GiB cohort
+is complete. A prior 32-node, 256-rank run measured planning only.
+
+\begin{figure}[htbp]
+\centering
+\fbox{\begin{minipage}{.89\linewidth}\small
+\textbf{Pending figure.} Human strong scaling at $f=50$ and $f=100$.
+Plot end-to-end time against nodes and total ranks in two panels,
+with all three trials, medians and observed ranges. Add a separate
+measured total-node-peak panel at the same placements.
+\end{minipage}}
+\caption{Reserved location for certified strong-scaling results.
+Each curve will use a fixed rank density, binding, kernel, storage
+mode and per-rank budget. Reuse points with those conditions and
+at least three exact repetitions.}
+\label{fig:pending-scaling}
+\end{figure}

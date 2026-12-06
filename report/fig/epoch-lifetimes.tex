@@ -1,0 +1,22 @@
+\begin{tikzpicture}[
+  x=.9cm,y=.53cm,font=\small,
+  bar/.style={draw=black!50,rounded corners=1.5pt,inner sep=1pt},
+  future/.style={black!65,font=\footnotesize}]
+\draw[-{Stealth[length=2mm]},black!70] (4,0)--(17,0) node[right] {Time};
+\node[future] at (5.2,.65) {Sort};
+\node[future] at (7.4,.65) {Plan};
+\node[future] at (10.1,.65) {Epoch 1};
+\node[future] at (13.0,.65) {Epoch 2};
+\node[future] at (15.8,.65) {Epoch 3};
+\foreach \x in {6.4,8.6,11.5,14.5} {\draw[densely dotted,black!35] (\x,-5.75)--(\x,0);}
+\node[anchor=east] at (3.9,-1) {Record exchange and sort};
+\node[anchor=east] at (3.9,-2) {Dense task counts / row index};
+\node[anchor=east] at (3.9,-3) {Shared genome};
+\node[anchor=east] at (3.9,-4) {Producer window};
+\node[anchor=east] at (3.9,-5) {Worker and cleanup buffers};
+\foreach \start/\end/\y/\col in {
+ 4/6.4/-1/blue,6.1/16.9/-2/teal,8.9/16.9/-3/blue,
+ 8.7/11.35/-4/orange,11.6/14.35/-4/orange,14.6/16.9/-4/orange,
+ 9.25/16.9/-5/purple}
+ \draw[bar,fill=\col!22] (\start,\y-.3) rectangle (\end,\y+.3);
+\end{tikzpicture}

@@ -1,6 +1,62 @@
 \section{System and methods}\label{sec:methods}
 
-%% For machine learning papers, add a subsection describing the training
-%% dataset, the cross-validation sets, and the independent test set.
+\paragraph{Task and output.}
+The input is a FastGA genome database (GDB) containing the gap-free contigs
+of a sequence collection. Both strands are eligible for sampled
+occurrences. The output is the union, with multiplicity, of the rank-local
+PAF files produced by \texttt{ALNtoPAF}. We compare complete lexically
+sorted rows under \texttt{LC\_ALL=C}, including all fields and duplicates.
+The cutoff $f$ limits the frequency of an adaptive prefix of a sampled
+word. Raising $f$ changes the seed relation and the alignment workload.
 
-\input{sec/harshaan/methods}
+\paragraph{Datasets and placement.}
+We use small6 for boundary and sanitizer regressions, the yeast7 panel
+(83.4\,Mbp) for the replicated factorial and tracing experiments, and
+chromosome-6 primate panels for exactness and scheduler stress tests.
+The human input consists of 90 haplotypes, 1,422 GDB contigs and
+15,506,373,130 bases. The benchmark collections and the precise masked
+human FASTA are archived~\cite{pggbdata}. The repository retains the
+input SHA-256, GDB fingerprint, preparation commands and cutoff.
+Perlmutter CPU nodes have 128 physical cores, with two hardware threads
+per core. Yeast trials used two nodes with four MPI ranks per node and
+64 logical CPUs per rank. The replicated human budget trials used 16
+nodes with eight ranks per node and 32 logical CPUs per rank. The
+materialized human controls used 32 nodes with four ranks per node and
+64 logical CPUs per rank. Each of these placements used block rank
+distribution and core binding. Configurations record compiler and MPI
+modules, asynchronous MPI progress settings, revision and executable
+fingerprint.
+
+\paragraph{Timing and memory.}
+The end-to-end timer covers the MPI launch, extraction, distributed
+sort, seed work, chaining and final PAF conversion. GDB preparation
+and offline sorting for output verification are outside the timer.
+Allocated node-hours include Slurm elapsed time, including validation
+inside the job. Pipeline node-hours multiply the end-to-end timer by
+allocated nodes. The total node peak is the maximum one-second sample
+of \texttt{MemTotal}-\texttt{MemAvailable} across nodes and includes
+system usage. Brief peaks may escape sampling. We also report the
+maximum rank RSS and the producer payload separately. Summing rank RSS
+can count shared sequence pages more than once.
+
+\paragraph{Design and reproducibility.}
+The yeast factorial varies kernel and storage at fixed $f=100$ and
+placement, with three independent matched allocations. Bounded modes
+use 64\,MiB per rank. The matched tracing experiment uses paired
+instrumented and uninstrumented runs at each of $f=50$ and $f=100$.
+The human budget series uses a common executable and placement and
+varies the producer cap. The human scaling series varies nodes and
+total ranks at a fixed density, kernel, storage, budget and binding
+within each cutoff. Each configuration used for a scaling conclusion
+requires three independent, exact trials. Replicated summaries give
+individual trials, medians and observed ranges. A single pilot is
+reported as such. Stage times are retained together for each run.
+Rank-summed service intervals and per-stage rank maxima have
+different timing boundaries from elapsed wall time.
+
+The experiment inventory and figure generator are part of the
+repository under \texttt{report/evaluation/}. The inventory records
+job IDs, role, input, placement, build, expected reference, output
+hash, gate and artifact path. \texttt{jobs/report/} and
+\texttt{jobs/spgemm/} contain reproduction scripts. Appendix
+\ref{sec:repro} locates source revisions and the retained evidence.

@@ -1,16 +1,55 @@
 \section{Implementation}\label{sec:implementation}
 
-%% Figures: 86 mm (single column) or 178 mm (double column) wide, white
-%% background, with alt text placed directly under the caption, e.g.
-%% \begin{figure}[t]
-%%   \centering
-%%   \includegraphics[width=86mm]{fig/example.pdf}
-%%   \caption{Caption text.}\label{fig:example}
-%%   \par\noindent Alt text: Short description of the figure.
-%% \end{figure}
+The C/MPI driver exposes the two seed kernels and both storage policies.
+The default is native seeding with a full producer window. The
+optional sparse kernel uses the same count/fill interface and
+on-wire representation. The epoch scheduler permits either provider
+and reuses the dynamic RMA alignment queue. For the human fixture,
+extraction records, adapter entries and seed records use 18, 15 and
+13 bytes, respectively. Each local and global dense task-count array
+uses $16C^2$ bytes for $C$ contigs when allocated. A sorted adapter
+and per-provider index remain live through bounded generation.
+The native row-index constructor also holds a temporary prefix cache.
 
-\input{sec/harshaan/impl-o1}
+At time $t$, a useful node-memory decomposition is
+\[
+ \begin{aligned}
+ M_{\rm node}(t)&\simeq M_{\rm sys}(t)+M_{\rm shared}(t)\\
+ &\quad+\sum_{r\text{ on node}}\bigl[
+         M_{\rm input,r}(t)+M_{\rm plan,r}(t)+M_{\rm producer,r}(t)\\
+ &\hspace{5.8em}+M_{\rm worker,r}(t)+M_{\rm cleanup,r}(t)\bigr].
+ \end{aligned}
+\]
+The input term covers exchange and local sorting. The planning
+term covers adapters, task counts, row descriptors, histograms and
+MPI work space. One unpacked genome plus its reverse complement is
+shared by ranks on each node. This is about 31.01 decimal GB for
+human chr6. The worker can hold one fetched item, two orientation
+buffers with comparable capacity, and the sort workspace at once.
+Giant cleanup adds raw result and exchange buffers. The budget
+bounds $M_{\rm producer,r}$, with a nominal node cap of $r_{\rm node}B$.
+An item-size gate is separate because the cost target is expressed
+in capped counts. The model evaluates live overlap and establishes
+admission headroom. The measured total peak comes from node samples.
 
-\input{sec/harshaan/impl-o2}
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{\input{fig/epoch-lifetimes}}
+\caption{Schematic live set for bounded production. The producer
+window is allocated and released per epoch. Retained worker buffers,
+cleanup work, shared sequence and the row index can overlap it.
+Bar lengths illustrate lifetimes rather than measured time.}
+\label{fig:lifetimes}
+\par\smallskip\noindent\footnotesize Alt text: Exchange buffers end
+before the row index and shared genome. Each producer window has a
+separate lifespan. Worker buffer capacity can persist between epochs.
+\end{figure}
 
-\input{sec/saksham/impl-seeds}
+The extraction optimization was validated against extracted records
+from an instrumented FastGA \texttt{GIXmake}, with a forced short-window
+test that exercises both the buffered and fallback reads. The
+large-count exchange was tested with forced small rounds and exact
+raw per-rank PAF comparisons on the earlier exchange pipeline.
+Those historical tests validate the change in packing and transport.
+The current dynamic RMA path uses separate queue and whole-output
+checks described below.

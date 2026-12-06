@@ -1,0 +1,86 @@
+\section{Reference builds and historical measurements}\label{sec:repro}
+
+\paragraph{Revision and job provenance.}
+The dynamic scheduler entered main at \texttt{f342355}.
+The materialized kernel comparison uses \href{https://github.com/SakshamDiwan/DistributedPanGA/pull/22}{PR~22} (\texttt{c685142});
+\href{https://github.com/SakshamDiwan/DistributedPanGA/pull/23}{PR~23} adds bounded SpGEMM, and \texttt{ecc6efd} is the human budget build.
+\href{https://github.com/SakshamDiwan/DistributedPanGA/pull/24}{PR~24} isolates the ONE guards in \texttt{fa7ebea}.
+\href{https://github.com/SakshamDiwan/DistributedPanGA/pull/25}{PR~25} adds the native seed provider in \texttt{eaa144c}, the yeast
+factorial build. \href{https://github.com/SakshamDiwan/DistributedPanGA/pull/26}{PR~26} archives replicated evaluation at
+\texttt{ef20694}. The cost and communication profiling uses
+\texttt{b89e511}. The public repository retains the exact
+checked-in paths and history~\cite{dpanga}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Slurm allocations for the completed main comparisons. The
+standalone differential alignment and PAF-conversion tests are
+described in \href{https://github.com/SakshamDiwan/DistributedPanGA/pull/24}{PR~24}.}
+\label{tab:jobs}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Comparison & Slurm IDs \\
+\midrule
+Extraction A/B & 59686567, 59691033 \\
+Standalone PAF and ONE guard differential & 62711840 \\
+Four-way yeast7 ablation & 62724095, 62733098, 62733099 \\
+Paired yeast7 cost/RMA profile & 62733115, 62733117, 62733172 \\
+Primates14 cleanup profile & 62711683 \\
+Human $f=50$, 8 nodes & 62739306, 62740797, 62740799 \\
+Human $f=50$, 16- and 32-node pilots & 62733096, 62733124 \\
+Human $f=100$, matched 32-node RMA & 62692861, 62692860 \\
+Human $f=100$, 16-node 1\,GiB & 62694424, 62733092, 62733093 \\
+Human $f=100$, 16-node 4\,GiB & 62723776, 62733094, 62733095 \\
+Human $f=100$, 16-node 8\,GiB pilot & 62733125 \\
+\botrule
+\end{tabular}
+\end{table}
+
+\paragraph{Earlier scheduler and FastGA comparisons.}
+Figures~\ref{fig:historic-scaling} and \ref{fig:historic-fastga}
+preserve the original default-cutoff figures and their source tables.
+They belong to the earlier static-owner and seed-redistribution
+pipeline. Human rows are individual observations from the old
+measurement protocol. The original human 64-rank comparison differed
+from the then-current reference by one alignment, while the 32-rank
+comparison agreed. These figures use the original stage accounting,
+and the standalone FastGA side includes index construction.
+The newer $f=50$ and $f=100$ curves use different timing protocols
+and reference gates.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig/strong_scaling.pdf}
+\caption{Original default-cutoff scaling measurements from the
+static-owner pipeline, with the archived stage definitions and input
+tables. The planned Fig.~\ref{fig:pending-scaling} covers the newer
+dynamic implementation and higher cutoffs.}
+\label{fig:historic-scaling}
+\par\smallskip\noindent\footnotesize Alt text: Historical stage times
+decrease with ranks at different rates across the yeast, primate and
+human input panels.
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig/vs_fastga.pdf}
+\caption{Original default-cutoff comparison with standalone FastGA.
+The archived FastGA times include \texttt{GIXmake}. Build, cutoff and
+timing protocol are distinct from the human RMA controls in this draft.}
+\label{fig:historic-fastga}
+\par\smallskip\noindent\footnotesize Alt text: Historical timings
+contrast the static distributed pipeline and standalone FastGA
+across four datasets.
+\end{figure}
+
+\paragraph{Unmatched human historical timing.}
+Job 62268363 recorded 21m19s for the long \texttt{balance1} step
+on 32 nodes and 512 ranks, with 16 ranks/node and core binding.
+The batch name indicates $f=100$. The original log is needed to
+certify the actual runtime cutoff and input, binary revision, output
+comparison and PAF-conversion boundary. Job 62692861 ran in
+55m07s through PAF conversion on 32 nodes and 128 ranks using native
+seeding in the research binary. The fourfold difference in rank count
+and the distinct binaries and timing protocols prevent isolating the
+kernel effect from this comparison.

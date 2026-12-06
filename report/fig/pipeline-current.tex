@@ -1,0 +1,32 @@
+\begin{tikzpicture}[
+  font=\small, x=1cm,y=1cm,
+  stagebox/.style={draw=black!55,rounded corners=2pt,align=center,
+               minimum height=.72cm,text width=3.35cm,fill=blue!6,inner sep=3pt},
+  seed/.style={stagebox,fill=teal!9},
+  store/.style={stagebox,fill=orange!11},
+  arr/.style={-{Stealth[length=2.3mm]},semithick,draw=black!75}]
+\node[stagebox] (gdb) at (1.9,0) {GDB and contigs};
+\node[stagebox] (sample) at (6.5,0) {Windowed extraction\\and syncmer packing};
+\node[stagebox] (sort) at (11.1,0) {Prefix exchange, local\\radix sort and LCP};
+\node[seed] (native) at (8.8,-1.24) {Native adaptamer\\traversal};
+\node[seed] (sp) at (13.4,-1.24) {Implicit sparse\\occurrence product};
+\node[seed] (counts) at (11.1,-2.48) {Exact task counts\\and band costs};
+\node[store] (mat) at (8.8,-3.72) {Materialize one full\\producer window};
+\node[store] (epoch) at (13.4,-3.72) {Fill and release one\\bounded epoch at a time};
+\node[stagebox] (align) at (11.1,-4.96) {MPI queue, halo fetch\\and FastGA alignment};
+\node[stagebox] (paf) at (6.5,-4.96) {Giant cleanup and\\rank-local PAF};
+\draw[arr] (gdb) -- (sample);
+\draw[arr] (sample) -- (sort);
+\draw[arr] (sort.south) -- ++(0,-.24) -| (native.north);
+\draw[arr] (sort.south) -- ++(0,-.24) -| (sp.north);
+\draw[arr] (native.south) -- ++(0,-.25) -| (counts.north);
+\draw[arr] (sp.south) -- ++(0,-.25) -| (counts.north);
+\draw[arr] (counts.south) -- ++(0,-.25) -| (mat.north);
+\draw[arr] (counts.south) -- ++(0,-.25) -| (epoch.north);
+\draw[arr] (mat.south) -- ++(0,-.25) -| (align.north);
+\draw[arr] (epoch.south) -- ++(0,-.25) -| (align.north);
+\draw[arr] (align) -- (paf);
+\draw[arr,dashed,draw=blue!50!black] (gdb.south) -- (1.9,-5.63)
+  -| (align.south);
+\node[anchor=west,font=\footnotesize] at (2.05,-5.40) {Contigs for extension};
+\end{tikzpicture}

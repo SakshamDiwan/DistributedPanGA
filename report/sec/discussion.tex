@@ -1,10 +1,48 @@
 \section{Discussion}\label{sec:discussion}
 
+Resolving producer memory and choosing a faster seed kernel are two
+separate decisions. The human $f=100$ census establishes a hard
+storage floor for the materialized seeds. The successful 16-node
+bounded runs show that the same distributed output can be computed
+at that placement with substantially smaller observed per-node
+peaks. The yeast factorial demonstrates the distinction between
+producer footprint and total memory. The producer effect is large,
+while the whole-node distributions overlap. Whether it pays to
+stream depends on which structures dominate the live set and how
+often the workload forces collective synchronization.
 
-\input{sec/saksham/disc-small}
+The $f=100$ human budget results connect epoch count to runtime at
+fixed placement. Larger epochs retain more seeds at once and
+decrease the number of publication and cleanup boundaries. The
+primates14 profiling separates the observed cleanup interval into
+local work and collective time, associating much of the low-budget
+penalty with late arrivals. The queue's capped band count gives a
+pre-alignment work estimate, with moderate rank correlation and
+limited top-tail recovery on yeast. Direct RMA is a small part of
+mean worker service there. Human performance depends on the critical
+path and on logical payload volume, rank imbalance and MPI progress.
 
-\input{sec/harshaan/disc-scaling}
-\input{sec/saksham/disc-fastga}
-\input{sec/harshaan/disc-human}
-\input{sec/harshaan/disc-future}
-\input{sec/saksham/disc-questions}
+The materialized human controls support one matched comparison
+between seed kernels. The four-way yeast and one-allocation primate
+results provide exactness and experimental evidence for independent
+native streaming. The human kernel and rank-density choice awaits
+the planned pilots. These pilots keep the producer budget per
+node fixed while changing rank density and per-rank capacity together.
+The final scaling analysis must compare fixed configurations across
+node counts and retain observed variability.
+
+The current evidence supports exact distributed agreement on the
+human $f=50$ and $f=100$ cases studied, and standalone agreement
+against the reference versions in Table~\ref{tab:correctness}.
+A certified standalone human $f=100$ result remains unavailable.
+Biological alignment accuracy against known homology and the effect
+of cutoff on a downstream pangenome graph require separate evaluation.
+
+\paragraph{Conclusion.}
+The sparse occurrence product and bounded task epochs preserve the
+directed seed interface and enable the same dynamic queue to use
+either provider. The replicated human budget experiments demonstrate
+a measured time--memory trade-off under exact distributed output
+comparison. The final kernel and density choice and the replicated
+strong-scaling conclusions await the gates in
+Section~\ref{sec:pending-scaling}.

@@ -1,6 +1,6 @@
 # State / handoff
 
-Evaluation paused at the user's request on 2026-12-06 UTC. The file-backed human control 62692862 was cancelled during seed-file setup without a completed PAF. Slurm holds all 16 pending evaluation allocations and both collectors (62745272 and 62692916). Completed results and vector figures are preserved on draft PR #26. Core coverage is 33/45, with three exact trials at 1 and 4 GiB on 16 nodes, three exact f50 trials at eight nodes, and three matched yeast7 ablation and profiling allocations. The 64/128/256-rank f50 pilots matched all 7,652,088 rows. Next action on explicit resume: reconcile the compute budget and prioritize the two f50 repeats each at 16 and 32 nodes. [Results](../../report/evaluation/results.md)
+Report-writing handoff. The manuscript worktree is based on the frozen PR #26 evaluation snapshot at ef20694. The LaTeX draft integrates the verified figures, source-level algorithms and explicit reference boundaries. Human rank sensitivity and the final f50/f100 curves are pending in the manuscript. Report work used local TeX only. The active evaluation controller and experimental branches are separate. Next editorial action is to fill the pending panels from certified trials and finalize the abstract and conclusion. [Manuscript checklist](../../report/evaluation/manuscript-checklist.md)
 
 Historical environment/results below are retained as archival context.
 
