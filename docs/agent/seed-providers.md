@@ -73,4 +73,40 @@ sbatch --job-name=pga-human-4g --time=03:00:00 --time-min=02:15:00 10_human_boun
 
 ### Human epoch imbalance
 
-The archived 1 GiB job had 467–2,575 queue items per epoch (median 757), and every one of the 128 ranks claimed at least one item in all 102 epochs. The cumulative mean arrival-skew proxy was 1,827.78 s. The ten most skewed epochs contributed 590.59 s, about one third. In the first epoch, the slowest worker was active for 153.68 s versus a mean of 24.98 s across ranks. The queue provides work to every rank, but long items keep the last ranks active after others finish. The 4 GiB trial examines whether fewer epoch boundaries improve this balance on the full workload. The policy is the same within each published epoch, and its measured proof on primates14 comes from the matched 512 MiB profile in PR #23.
+The archived 1 GiB job had 467–2,575 queue items per epoch (median 757), and every one of the 128 ranks claimed at least one item in all 102 epochs. The cumulative mean arrival-skew proxy was 1,827.78 s. The ten most skewed epochs contributed 590.59 s, about one third. In the first epoch, the slowest worker was active for 153.68 s versus a mean of 24.98 s across ranks. Each epoch supplied work to every rank, yet some ranks spent much longer serving their items. The 4 GiB trial tests the fewer-boundary strategy from the matched 512 MiB primates14 profile in PR #23.
+
+### Completed human alignment
+
+Job **62723776** completed with exit 0:0 and Slurm elapsed **1:02:33**. The batch matched all 128 per-epoch producer size vectors from preflight 62716729 and the full seed census. All four runs below generated **893,784,806,949** directed seeds across 1,700,819 tasks and 79,396 queue items. The largest halo-expanded worker item was 1,048,049,704 bytes, and total logical fetch volume was 12,649,734,946,797 bytes.
+
+| Human chr6 f=100, 128 ranks | Native RMA | SpGEMM RMA | SpGEMM bounded 1 GiB | SpGEMM bounded 4 GiB |
+|---|---:|---:|---:|---:|
+| Job | 62692861 | 62692860 | 62694424 | 62723776 |
+| Nodes × ranks per node | 32 × 4 | 32 × 4 | 16 × 8 | 16 × 8 |
+| Pipeline wall, s | 3,307.36 | 2,830.60 | 5,113.89 | 3,700.86 |
+| Sampled peak node memory, GiB | 425.34 | 424.00 | 114.82 | 137.33 |
+| Peak rank RSS, GiB | 112.842 | 112.620 | 23.327 | 26.325 |
+| Maximum producer, MiB/rank | 91,522.15 | 91,522.15 | 988.86 | 3,725.76 |
+| Maximum simultaneous producer, GiB/node | 349.273 | 349.273 | 7.297 | 27.861 |
+| Epochs / maximum indexed fill visits | 1 / — | 1 / — | 102 / 2 | 26 / 2 |
+| Pipeline node-hours | 29.40 | 25.16 | 22.73 | 16.45 |
+| Allocated node-hours (elapsed × nodes) | 29.86 | 25.58 | 22.96 | 16.68 |
+
+Each column is one trial. The 1 GiB and 4 GiB runs used the same executable, rank placement policy and binding across separate 16-node allocations. The 32-node runs used c685142. Node usage is sampled once a second and includes OS memory, while process RSS includes touched shared pages. The 4 GiB peak occurred during alignment and was **66.63 GiB below** the 203.96 GiB/node full-run projection. Distributed sort peaked at 68.28 GiB/node, versus 72.48 GiB/node for the 1 GiB run. The maximum node-local producer payload agrees with preflight.
+
+| Stage, seconds | Native RMA | SpGEMM RMA | SpGEMM bounded 1 GiB | SpGEMM bounded 4 GiB |
+|---|---:|---:|---:|---:|
+| Global epoch planning | — | — | 236.443 | 254.944 |
+| Factor build / seed count | 0 / 159.250 | 0.288 / 44.866 | 0.301 / 46.518 | 0.314 / 46.073 |
+| Fill kernel / fill including window setup | 638.374 / 737.514 | 266.806 / 366.474 | 167.685 / 357.249 | 175.274 / 363.242 |
+| Window costs / giant split | 274.569 / 51.931 | 273.841 / 53.668 | 320.893 / 57.088 | 305.472 / 55.587 |
+| Queue coordination and wait / fetch | 75.905 / 6.201 | 75.183 / 5.918 | 279.393 / 28.855 | 200.680 / 14.826 |
+| Worker seed sort / alignment including sort | 487.114 / 1,964.035 | 479.731 / 1,967.653 | 479.899 / 2,615.230 | 483.106 / 2,078.039 |
+| Giant cleanup | 29.377 | 29.325 | 2,001.548 | 567.360 |
+| Final sort and merge / PAF conversion | 4.108 / 1.439 | 4.534 / 1.288 | 4.985 / 1.603 | 4.006 / 1.552 |
+
+Times are maxima of per-rank sums across epochs, except global planning on rank zero. These timers overlap and maxima can fall on different ranks. The mean cumulative time labelled giant cleanup fell from **1,833.76 to 521.65 s** per rank. Mean queue service was similar at 1,982.15 versus 1,967.60 s. The arrival-skew proxy fell from **1,827.78 to 515.78 s**. The human binary does not have the later per-collective timers, so this is an attribution from worker arrival spread and aggregate cleanup. The matched primates14 experiment directly measured the same mechanism.
+
+Both `PASS` and `paf-match` are present. The run passed direct comparison against both saved SpGEMM PAFs, with **21,625,819 rows** and SHA-256 `9b6cbe20302c2cd293c113c31b5cde2e012029d91ae8ffab112778c4b9c2a5f7`. This also equals the native distributed RMA result. The independent standalone human f=100 PAF remains unavailable. The 32-node file-backed control 62692862 and its collector 62692916 were pending at collection.
+
+**Scaling configuration.** Use 4 GiB bounded SpGEMM for the 16-node human candidate. It used 22.51 GiB/node more than 1 GiB and finished **27.6% sooner**. Against 32-node SpGEMM RMA, it was **30.7% slower**, used **67.6% less** peak memory per node and **34.6% fewer** pipeline node-hours. The 1 GiB configuration remains the lowest measured memory setting. Freeze the verified ecc6efd executable and these options for the 16-node scaling anchor, with c685142 as the materialized comparison. Other placements need their own preflight and exact output checks. Native streaming on PR #25 has an exact fixture and primates4 result but has no measured advantage over bounded SpGEMM at those placements and remains experimental.
