@@ -64,7 +64,7 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62733093	.	measured	human_chr6	100	spgemm	bounded	16	128	8	1073741824	3	budget	yes	$SCRATCH/pga-eval-62733093	$SCRATCH/pga-eval-62733093/PASS	cross-kernel DistributedPanGA 62692860
 62733094	.	measured	human_chr6	100	spgemm	bounded	16	128	8	4294967296	2	scale_budget	yes	$SCRATCH/pga-eval-62733094	$SCRATCH/pga-eval-62733094/PASS	cross-kernel DistributedPanGA 62692860
 62733095	.	measured	human_chr6	100	spgemm	bounded	16	128	8	4294967296	3	scale_budget	yes	$SCRATCH/pga-eval-62733095	$SCRATCH/pga-eval-62733095/PASS	cross-kernel DistributedPanGA 62692860
-62733096	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733096	$SCRATCH/pga-eval-62733096/PASS	f50 cross-placement comparison candidate
+62733096	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733096	$SCRATCH/pga-eval-62733124/paf-match	cross-placement f50 exact comparison 62733124
 62733097	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733097	$SCRATCH/pga-eval-62733097/PASS	cross-kernel DistributedPanGA 62692860
 62733098	.	measured	yeast7	100	fastga	rma	2	8	4		2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-rma	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-rma/PASS	pristine 178afcb via 62711840
 62733098	.	measured	yeast7	100	spgemm	rma	2	8	4		2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-rma	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-rma/PASS	pristine 178afcb via 62711840
@@ -89,3 +89,13 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62733172	.	profile	yeast7	50	spgemm	bounded	2	8	4	67108864	3	profile_off	no	$SCRATCH/pga-eval-62733172/f50/off	$SCRATCH/pga-eval-62733172/f50/off/PASS	corrected f50 reference
 62733172	.	profile	yeast7	100	spgemm	bounded	2	8	4	67108864	3	profile_on	no	$SCRATCH/pga-eval-62733172/f100/on	$SCRATCH/pga-eval-62733172/f100/on/PASS	pristine 178afcb via 62711840
 62733172	.	profile	yeast7	100	spgemm	bounded	2	8	4	67108864	3	profile_off	no	$SCRATCH/pga-eval-62733172/f100/off	$SCRATCH/pga-eval-62733172/f100/off/PASS	pristine 178afcb via 62711840
+62733318	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	2	scale	yes	$SCRATCH/pga-eval-62733318	$SCRATCH/pga-eval-62733318/PASS	cross-placement exact f50
+62733319	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	3	scale	yes	$SCRATCH/pga-eval-62733319	$SCRATCH/pga-eval-62733319/PASS	cross-placement exact f50
+62733320	.	measured	human_chr6	50	spgemm	bounded	32	256	8	4294967296	2	scale	yes	$SCRATCH/pga-eval-62733320	$SCRATCH/pga-eval-62733320/PASS	cross-placement exact f50
+62733321	.	measured	human_chr6	50	spgemm	bounded	32	256	8	4294967296	3	scale	yes	$SCRATCH/pga-eval-62733321	$SCRATCH/pga-eval-62733321/PASS	cross-placement exact f50
+62733323	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	2	scale	yes	$SCRATCH/pga-eval-62733323	$SCRATCH/pga-eval-62733323/PASS	cross-kernel DistributedPanGA 62692860
+62733324	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	3	scale	yes	$SCRATCH/pga-eval-62733324	$SCRATCH/pga-eval-62733324/PASS	cross-kernel DistributedPanGA 62692860
+62733325	.	measured	human_chr6	100	spgemm	bounded	16	128	8	8589934592	2	budget	yes	$SCRATCH/pga-eval-62733325	$SCRATCH/pga-eval-62733325/PASS	cross-kernel DistributedPanGA 62692860
+62733326	.	measured	human_chr6	100	spgemm	bounded	16	128	8	8589934592	3	budget	yes	$SCRATCH/pga-eval-62733326	$SCRATCH/pga-eval-62733326/PASS	cross-kernel DistributedPanGA 62692860
+62733327	.	measured	human_chr6	100	spgemm	bounded	16	128	8	17179869184	2	budget	yes	$SCRATCH/pga-eval-62733327	$SCRATCH/pga-eval-62733327/PASS	cross-kernel DistributedPanGA 62692860
+62733328	.	measured	human_chr6	100	spgemm	bounded	16	128	8	17179869184	3	budget	yes	$SCRATCH/pga-eval-62733328	$SCRATCH/pga-eval-62733328/PASS	cross-kernel DistributedPanGA 62692860
