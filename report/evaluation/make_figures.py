@@ -3,7 +3,8 @@ import argparse
 import csv
 import os
 from pathlib import Path
-from statistics import median
+from statistics import mean, median
+from collections import defaultdict
 import sys
 
 import matplotlib
@@ -15,6 +16,7 @@ REPO = HERE.parents[1]
 sys.path[:0] = [str(REPO / "jobs/report"), str(REPO / "jobs/spgemm")]
 from queue_trace import summarize as queue_profile
 from epoch_stages import summarize as stage_profile
+from metrics import fields
 
 BLUE, ORANGE, GREY, GREEN = "#2467a6", "#bc4f17", "#637285", "#187860"
 plt.rcParams.update({
@@ -266,6 +268,41 @@ def trial_stages(rows, output):
     write_table(output / "trial_stage_metrics.tsv", collected)
 
 
+def human_queue(rows, output):
+    records = []
+    for trial in rows:
+        if (trial["dataset"] != "human_chr6" or trial["storage"] not in {"rma", "bounded"}
+                or trial["measured_status"] != "passed" or trial["wall_s"] == "NA"):
+            continue
+        root = Path(trial["result_path"].replace("$SCRATCH", os.environ["SCRATCH"], 1))
+        lines = (root / "merge.err").read_text().splitlines()
+        totals = defaultdict(list)
+        for line in lines:
+            if line.startswith("[align] rank "):
+                rank = int(line.split()[2].rstrip(":"))
+                totals[rank].append(fields([line], "[align] rank ")[0])
+        ranks = int(trial["ranks"])
+        epochs = int(trial["epochs"])
+        if len(totals) != ranks or any(len(rows) != epochs for rows in totals.values()):
+            raise ValueError(f"incomplete queue accounting in {root}")
+        workers = [row for each in totals.values() for row in each]
+        items = sum(int(row["items"]) for row in workers)
+        skew = 0.0
+        for epoch in zip(*totals.values()):
+            work = [sum(float(r[k]) for k in ("claim_s", "locate_s", "fetch_s", "align_s"))
+                    for r in epoch]
+            skew += max(work) - mean(work)
+        phases = {f"mean_rank_{key}": round(sum(float(r[key]) for r in workers) / ranks, 4)
+                  for key in ("claim_s", "locate_s", "fetch_s", "align_s", "clean_s", "wait_s")}
+        records.append(dict(job_id=trial["job_id"], nodes=trial["nodes"], ranks=ranks,
+                            frequency=trial["frequency"], epochs=epochs,
+                            queue_claims=items+ranks*epochs, metadata_gets=items*ranks,
+                            metadata_bytes=16*items*ranks,
+                            logical_seed_payload_bytes=sum(int(w["fetched_bytes"]) for w in workers),
+                            mean_arrival_skew_proxy_s=round(skew, 4), **phases))
+    write_table(output / "human_queue_metrics.tsv", records)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--manifest", type=Path, default=HERE/"trials.tsv")
@@ -278,6 +315,7 @@ def main():
         figure(rows, a.output, coverage)
     write_table(a.output / "coverage.tsv", coverage)
     trial_stages(rows, a.output)
+    human_queue(rows, a.output)
 
 
 if __name__ == "__main__":
