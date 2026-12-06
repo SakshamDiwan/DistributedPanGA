@@ -77,7 +77,8 @@ case ${1:-fixtures} in
             export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0
             sha256sum -c "$PGA_SAN_BUILD/binary.sha256"
             cp "$PGA_SAN_BUILD/build.txt" .
-            srun -N1 -n2 -c "$SLURM_CPUS_PER_TASK" --kill-on-bad-exit=1 --cpu-bind=cores                 "$PGA_SAN_BUILD/pga-mpi-merge-asan" "$small6" >out 2>merge.err
+            srun -N1 -n2 -c "$SLURM_CPUS_PER_TASK" --kill-on-bad-exit=1 --cpu-bind=cores \
+                "$PGA_SAN_BUILD/pga-mpi-merge-asan" "$small6" >out 2>merge.err
             if grep -E 'runtime error:|ERROR: AddressSanitizer|AddressSanitizer:DEADLYSIGNAL' merge.err; then exit 1; fi
             files=(out.rank*.paf); [[ ${#files[@]} == 2 ]]
             sort "${files[@]}" >sorted.paf

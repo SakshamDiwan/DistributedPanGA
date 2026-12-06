@@ -1,6 +1,6 @@
 # State / handoff
 
-The native-streaming research branch stacks on PR #23. Native accepted-row indexing is exercised by matched job 62724095. All four configurations passed small6 and yeast7 exact pristine-reference PAFs, producer counts and halo-range comparison. Primates4/sanitizer follow-up is 62724359. The 16-node human 4 GiB full experiment 62723776 uses the validated PR #23 binary ecc6efd and the passed 26-epoch preflight 62716729. The measured 1 GiB reference is 62694424. Next action: collect the new human full-alignment gate and measured peak. [Design and results](seed-providers.md)
+The native-streaming research branch stacks on PR #23. Native accepted-row indexing is exercised by matched job 62724095. All four configurations passed small6 and yeast7 exact pristine-reference PAFs, producer counts and halo-range comparison. Job 62724359 passed native ASan/UBSan and all four exact primates4 modes. At 256 MiB, peak node memory increased versus RMA despite the producer reduction. The 16-node human 4 GiB full experiment 62723776 uses the validated PR #23 binary ecc6efd and the passed 26-epoch preflight 62716729. The measured 1 GiB reference is 62694424. Next action: collect the new human full-alignment gate and measured peak. [Design and results](seed-providers.md)
 
 Historical environment/results below are retained as archival context.
 
