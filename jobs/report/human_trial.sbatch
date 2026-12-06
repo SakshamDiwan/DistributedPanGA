@@ -22,6 +22,9 @@ echo "PGA_SEED_ITEM_BYTES=$PGA_SEED_ITEM_BYTES" >>configuration
 if [[ $PGA_FREQ == 100 || -n ${PGA_REFERENCE:-} ]]; then
     [[ -s ${PGA_REFERENCE:?complete sorted reference required} ]]
 fi
+if [[ -n ${PGA_PILOT:-} ]]; then
+    "$python" "$report/human_repeat_gate.py" "$PGA_PILOT" "$PGA_REFERENCE" "$ceiling" >pilot-check.json
+fi
 /usr/bin/time -f %e -o seconds "${launch[@]}" "$python" "$guard" "$binary" "$fixture" >out 2>merge.err
 "$python" "$report/human_gate.py" "$plan" "$census" "$PGA_FREQ" "$nodes" "$PGA_SEED_EPOCH_BYTES" "$ceiling" --run "$root" >counts-match
 pafs=(out.rank*.paf); [[ ${#pafs[@]} == "$ranks" ]]
