@@ -99,3 +99,5 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62733326	.	measured	human_chr6	100	spgemm	bounded	16	128	8	8589934592	3	budget	yes	$SCRATCH/pga-eval-62733326	$SCRATCH/pga-eval-62733326/PASS	cross-kernel DistributedPanGA 62692860
 62733327	.	measured	human_chr6	100	spgemm	bounded	16	128	8	17179869184	2	budget	yes	$SCRATCH/pga-eval-62733327	$SCRATCH/pga-eval-62733327/PASS	cross-kernel DistributedPanGA 62692860
 62733328	.	measured	human_chr6	100	spgemm	bounded	16	128	8	17179869184	3	budget	yes	$SCRATCH/pga-eval-62733328	$SCRATCH/pga-eval-62733328/PASS	cross-kernel DistributedPanGA 62692860
+62738439	.	plan	human_chr6	50	spgemm	bounded	8	64	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62738439	$SCRATCH/pga-eval-62738439/PLAN-PASS	placement-matched census
+62738440	.	plan	human_chr6	100	spgemm	bounded	8	64	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62738440	$SCRATCH/pga-eval-62738440/PLAN-PASS	placement-matched census
