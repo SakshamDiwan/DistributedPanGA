@@ -70,3 +70,7 @@ export PGA_1G_DIR="$SCRATCH/pga-spgemm-62694424"
 cd "$HOME/pga-jobs/spgemm"
 sbatch --job-name=pga-human-4g --time=03:00:00 --time-min=02:15:00 10_human_bounded.sbatch 4294967296
 ```
+
+### Human epoch imbalance
+
+The archived 1 GiB job had 467–2,575 queue items per epoch (median 757), and every one of the 128 ranks claimed at least one item in all 102 epochs. The cumulative mean arrival-skew proxy was 1,827.78 s. The ten most skewed epochs contributed 590.59 s, about one third. In the first epoch, the slowest worker was active for 153.68 s versus a mean of 24.98 s across ranks. The queue provides work to every rank, but long items keep the last ranks active after others finish. The 4 GiB trial examines whether fewer epoch boundaries improve this balance on the full workload. The policy is the same within each published epoch, and its measured proof on primates14 comes from the matched 512 MiB profile in PR #23.
