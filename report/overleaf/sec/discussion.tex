@@ -70,7 +70,9 @@ under half an hour, so distribution only shortens the run. The cutoff
 changes that. At $f=50$ FastGA needs 4 hours 7 minutes, and at $f=100$ the
 input produces 10.6\,TB of seeds and FastGA runs out of memory on a
 512\,GB node; DistributedPanGA finishes both on 32 nodes, in 3.4 and 21
-minutes (Section~\ref{sec:results:human}).
+minutes (Section~\ref{sec:results:human}). With bounded seed epochs it
+also runs $f=100$ on 16 nodes, in 61 minutes at a 137\,GB node peak, and
+$f=50$ on 8 nodes in 16 minutes (Section~\ref{sec:results:seeds}).
 
 \novel[N7]{Now shown: at $f=100$ FastGA runs out of memory and at $f=50$ it needs four
 hours. Lead the introduction and the results with it, and confirm with the
@@ -82,20 +84,27 @@ of $H$ haplotypes needs and why.}
 
 The speed and the scale cost memory. The \texttt{FastGA} step peaks at
 14.4\,GB at $f=10$ and 34.1\,GB at $f=50$ on hsapiens90.chr6.
-DistributedPanGA keeps every seed in memory, so at $f=100$ it needs about
-32 nodes: about 75\% of the fullest node's memory is seeds
-(Section~\ref{sec:impl:o4}).
+With every seed in memory at once, DistributedPanGA needs about 32 nodes
+at $f=100$, and about 75\% of the fullest node's memory is seeds
+(Section~\ref{sec:impl:o4}). Bounded epochs remove this requirement: at
+4\,GB of seeds per rank the same run fits on 16 nodes with a 137\,GB
+node peak, 30\% slower than materialized storage on 32 nodes and with
+35\% fewer node-hours (Section~\ref{sec:results:seeds}).
 
 \todo[R3]{State the peak memory of this system at $f=10$ and $f=50$ next to FastGA's
 14.4 and 34.1\,GB, and include \texttt{GIXmake}'s peak in the comparison.}
 
 \subsection{Limitations and future work}\label{sec:disc:future}
 
-\paragraph{Memory.} All seeds are held in memory at once. Generating and
-aligning them in waves, for example one row of the contig-pair table at a
-time, would bound seed memory by one wave at the cost of one extra scan of
-the $k$-mer index per wave; time permitting, exploring a more compact seed format 
-could also help.
+\paragraph{Memory.} Bounded epochs (Section~\ref{sec:impl:epochs}) now
+generate and align seeds in waves of whole scheduler units, so seed memory
+is bounded by the per-rank budget. Two limits remain. Total memory is not
+bounded: the anchor index, worker buffers and cleanup still grow with the
+input, and on primates4 a smaller seed window raised the node peak. And
+each epoch boundary makes ranks wait for the slowest item, which roughly
+doubled the run time at the smallest budget tested
+(Section~\ref{sec:results:seeds}). Spreading heavy items across epochs, and
+a more compact seed format, could reduce both.
 
 \framing{\textbf{Rename ``waves'' to a batched multiply.} Generating seeds
 one row block of $C$ at a time is the standard batched form of the product:

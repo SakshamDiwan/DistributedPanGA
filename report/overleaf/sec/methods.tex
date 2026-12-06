@@ -73,8 +73,9 @@ on the order of its tasks. We fixed it with one line in FastGA, and compare
 against this fixed FastGA. Every run is checked at the PAF level: both PAF
 files are sorted bytewise, keeping duplicates, and compared byte for byte.
 Where no single-node FastGA run is possible, as for hsapiens90.chr6 at
-$f=100$, the reference is our own output, which must agree across both seed
-generators and both storage modes (Section~\ref{sec:impl:checks}).
+$f=100$, the reference is our own output. It agrees byte for byte across
+three of the four combinations of seed generator and storage mode; native
+bounded is pending (Section~\ref{sec:impl:checks}).
 
 \novel[N2]{Byte-identical output as the correctness criterion for
 distributing an existing tool. Frame it as methodology, with the three
