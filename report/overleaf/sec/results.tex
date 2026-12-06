@@ -351,7 +351,7 @@ yeast7 & 100 & pristine & 332,904 & both kernels, both storages \\
 primates4 & 10 & corrected & 1,547,869 & both kernels, both storages \\
 % 62617336, 62711683
 primates14 & 10 & corrected & 4,578,682 & both kernels, bounded \\
-% 62739306, 62740797, 62740799, 62733096, 62733124
+% 62739306, 62740797, 62740799, 62733096, 62766547, 62773952, 62733124, 62775548, 62776425
 hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
 % 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125
 hsapiens90.chr6 & 100 & distributed & 21,625,819 & three of four\textsuperscript{a} \\
@@ -492,11 +492,15 @@ fill the missing row of Table~\ref{tab:seed-correct}.}
 
 \paragraph{Human chromosome 6 at $f=50$.} With the sparse product and
 4\,GB epochs at eight ranks per node, each placement needs only two
-epochs. Table~\ref{tab:f50-bounded} gives the strong scaling.
+epochs. Table~\ref{tab:f50-bounded} gives the strong scaling. Doubling
+the nodes from 8 to 16 nearly halves the run (94\% efficiency); at 32
+nodes efficiency is 85\%. Runs at the same placement varied by at most
+1.0\% in wall time (503.87--508.96\,s at 16 nodes, 278.66--279.06\,s at
+32), and all nine matched the same 7,652,088-row output.
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6, $f=50$, sparse product, 4\,GB epochs, eight
-ranks per node. Efficiency relative to 8 nodes.}\label{tab:f50-bounded}
+ranks per node, medians of three trials. Efficiency relative to 8 nodes.}\label{tab:f50-bounded}
 \small\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}rrrrrrr@{}}
 \toprule
@@ -504,16 +508,14 @@ Nodes & Ranks & Trials & Wall (s) & Speedup & Efficiency & Node GB \\
 \midrule
 % 62739306, 62740797, 62740799
 8 & 64 & 3 & 953.10 & 1.00$\times$ & 100\% & 114.63 \\
-% 62733096; Batch A f50-16n-r2/r3 pending -> median of 3
-16 & 128 & 1\textcolor{red}{+2} & 508.96 & 1.87$\times$ & 94\% & 83.07 \\
-% 62733124; Batch A f50-32n-r2/r3 pending -> median of 3
-32 & 256 & 1\textcolor{red}{+2} & 278.66 & 3.42$\times$ & 86\% & 71.24 \\
+% 62733096, 62766547, 62773952
+16 & 128 & 3 & 508.89 & 1.87$\times$ & 94\% & 83.07 \\
+% 62733124, 62775548, 62776425
+32 & 256 & 3 & 278.95 & 3.42$\times$ & 85\% & 72.86 \\
 \botrule
 \end{tabular}
 \end{table}
 
-\todo[R5]{Batch A adds two more trials each at 16 and 32 nodes; replace
-the single-trial rows with medians when they pass.}
 
 \todo[R5]{Figure (after Batches A and B): wall time against nodes, log
 scale, for $f=50$ (8, 16, 32 nodes) and $f=100$ (16, 32 nodes), sparse
