@@ -1,5 +1,5 @@
 figure	configuration	successful	required	jobs
-scaling_f50	8 nodes / 64 ranks	0	3	62739306
+scaling_f50	8 nodes / 64 ranks	0	3	62739306,62740797,62740799
 scaling_f50	16 nodes / 128 ranks	0	3	62733096,62733318,62733319
 scaling_f50	32 nodes / 256 ranks	0	3	62733124,62733320,62733321
 scaling_f50	64 nodes / 512 ranks	0	3	NA
