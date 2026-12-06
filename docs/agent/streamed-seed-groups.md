@@ -248,6 +248,22 @@ The 16-node peak was 65.14 GiB below its projection. It occurred during alignmen
 
 Comparison job **62694430** verified the full sorted PAFs byte for byte (3,109,670,955 bytes, **21,625,819 rows**, SHA-256 `9b6cbe20302c2cd293c113c31b5cde2e012029d91ae8ffab112778c4b9c2a5f7`). Both full runs have their PASS marker and the comparator has `paf-match`. This establishes bounded versus materialized SpGEMM equality at f=100. The archived independent human FastGA reference is f=10. At collection time native RMA 62692861 and file-backed 62692862 were pending, with collector 62692916.
 
+### Human native-kernel control
+
+Job **62692861** completed in 55:59 on 32 nodes × 4 ranks. It used the same c685142 binary, rank count and placement policy as 62692860 in a separate allocation, with `PGA_SEED_KERNEL=fastga`. It matched every producer count and all census queue metrics. Both jobs materialized 11,619,202,490,337 seed bytes. Its `paf-match` gate compared all 21,625,819 sorted rows with 62692860. The bounded output matched the same file in 62694430.
+
+| Human f=100 on 32 nodes | Native FastGA RMA 62692861 | SpGEMM RMA 62692860 |
+|---|---:|---:|
+| Pipeline wall, s | 3,307.36 | 2,830.60 |
+| Sampled peak per node, GiB | 425.34 | 424.00 |
+| Maximum rank RSS, GiB | 112.842 | 112.620 |
+| Count / fill kernel, s | 159.25 / 638.37 | 44.87 / 266.81 |
+| Maximum same-rank factor + count + fill, s | 790.22 | 310.15 |
+| Fill with window setup / cost / split, s | 737.51 / 274.57 / 51.93 | 366.47 / 273.84 / 53.67 |
+| Alignment including seed sort / cleanup, s | 1,964.04 / 29.38 | 1,967.65 / 29.33 |
+
+SpGEMM cut pipeline wall by 14.4% with nearly the same memory peak. Its combined seed-kernel time was 60.8% lower. The native-kernel peak was 23.12 GiB below its 448.46 GiB/node projection. These comparisons use one allocation per mode. All three human PAFs agree across the two DistributedPanGA kernels and the two storage/placement configurations. An independent standalone FastGA f=100 reference remains unavailable. The 32-node file-backed job **62692862** and collector **62692916** await completion.
+
 ### Human producer budget sensitivity
 
 The recorded 16-node preflight gives exact payloads for each producer in each of the 102 epochs. Summing consecutive sets of these epochs preserves the original scheduler units and gives the following producer capacity estimates. Host sums use eight ranks per node in the tested block placement.
