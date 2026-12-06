@@ -101,3 +101,11 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62733328	.	measured	human_chr6	100	spgemm	bounded	16	128	8	17179869184	3	budget	yes	$SCRATCH/pga-eval-62733328	$SCRATCH/pga-eval-62733328/PASS	cross-kernel DistributedPanGA 62692860
 62738439	.	plan	human_chr6	50	spgemm	bounded	8	64	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62738439	$SCRATCH/pga-eval-62738439/PLAN-PASS	placement-matched census
 62738440	.	plan	human_chr6	100	spgemm	bounded	8	64	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62738440	$SCRATCH/pga-eval-62738440/PLAN-PASS	placement-matched census
+62739306	.	measured	human_chr6	50	spgemm	bounded	8	64	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62739306	$SCRATCH/pga-eval-62739306/cross-verified	cross-placement candidate
+62739996	.	measured	human_chr6	100	spgemm	bounded	8	64	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62739996	$SCRATCH/pga-eval-62739996/PASS	cross-kernel DistributedPanGA 62692860
+62738493	fastga	measured	human_chr6	50	fastga	rma	16	128	8		1	human_f50_rma	no	$SCRATCH/pga-eval-62738493/fastga	$SCRATCH/pga-eval-62738493/fastga/PASS	cross-placement exact f50 62733124
+62738493	spgemm	measured	human_chr6	50	spgemm	rma	16	128	8		1	human_f50_rma	no	$SCRATCH/pga-eval-62738493/spgemm	$SCRATCH/pga-eval-62738493/spgemm/PASS	cross-placement exact f50 62733124
+62738494	fastga	measured	human_chr6	50	fastga	rma	16	128	8		2	human_f50_rma	no	$SCRATCH/pga-eval-62738494/fastga	$SCRATCH/pga-eval-62738494/fastga/PASS	cross-placement exact f50 62733124
+62738494	spgemm	measured	human_chr6	50	spgemm	rma	16	128	8		2	human_f50_rma	no	$SCRATCH/pga-eval-62738494/spgemm	$SCRATCH/pga-eval-62738494/spgemm/PASS	cross-placement exact f50 62733124
+62738496	fastga	measured	human_chr6	50	fastga	rma	16	128	8		3	human_f50_rma	no	$SCRATCH/pga-eval-62738496/fastga	$SCRATCH/pga-eval-62738496/fastga/PASS	cross-placement exact f50 62733124
+62738496	spgemm	measured	human_chr6	50	spgemm	rma	16	128	8		3	human_f50_rma	no	$SCRATCH/pga-eval-62738496/spgemm	$SCRATCH/pga-eval-62738496/spgemm/PASS	cross-placement exact f50 62733124
