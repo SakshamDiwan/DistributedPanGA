@@ -11,7 +11,7 @@ def fields(log, tag):
             if line.startswith("[" + tag + "]")]
 
 
-def project(path, budget, emit=True):
+def project(path, budget, emit=True, node_counts=(16, 32)):
     log = path.read_text()
     result, = fields(log,"feasibility")
     producers = fields(log,"producer")
@@ -34,7 +34,7 @@ def project(path, budget, emit=True):
     # An epoch's owner mapping differs only by a cyclic shift of task index.
     # Any epoch therefore receives at most the largest all-task owner volume.
     placement = {}
-    for nodes in (16,32):
+    for nodes in node_counts:
         rpn, rem=divmod(len(entries),nodes)
         if rem:
             raise ValueError("unequal block placement")

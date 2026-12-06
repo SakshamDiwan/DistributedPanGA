@@ -69,6 +69,9 @@ case ${1:-fixtures} in
         run small6 "$small6" 2 10 32768 1048576 "$upstream/small6/sorted.paf"
         run yeast7 "$SCRATCH/pga-fixtures/yeast/yeast7" 8 100 67108864 16777216 "$upstream/yeast7/sorted.paf"
         ;;
+    yeast7)
+        run yeast7 "$SCRATCH/pga-fixtures/yeast/yeast7" 8 100 67108864 16777216 "$upstream/yeast7/sorted.paf"
+        ;;
     primates4)
         if [[ -n ${PGA_SAN_BUILD:-} ]]; then (
             mkdir sanitized; cd sanitized
