@@ -73,4 +73,10 @@ Collector **62745272** waits for the human trial roster to reach terminal states
 
 All six runs reproduced the complete 21,625,819-row human f100 PAF. At 4 GiB, median wall fell 27.9% with 22.32 GiB more peak memory per node. Median pipeline node-hours fell from 22.73 to 16.39. This is the better runtime/memory balance among the two tested budgets. The 8 and 16 GiB models have passed and their full pilots remain queued. The budget PDF contains only the replicated 1/4 GiB observations.
 
-The f50 128-rank pilot 62733096 took 508.96 s through conversion and peaked at 83.07 GiB/node and 19.904 GiB rank RSS. Its 64-rank counterpart 62739306 took 951.01 s at 116.16 GiB/node. Direct `cmp` passed for all 7,652,088 rows, including duplicates. The implied 1.87× speedup is a two-pilot observation; neither placement yet has three trials. The final scaling plots remain withheld.
+The f50 128-rank pilot 62733096 took 508.96 s through conversion and peaked at 83.07 GiB/node and 19.904 GiB rank RSS. Its 64-rank counterpart 62739306 took 951.01 s at 116.16 GiB/node. Direct `cmp` passed for all 7,652,088 rows, including duplicates. The implied 1.87× speedup is a two-pilot observation; neither placement yet has three trials. The full scaling plots require a second replicated node count.
+
+### Updated pilot and repetition status
+
+The f50 32-node pilot **62733124** matched the exact 7,652,088-row PAF and took 278.66 s at 71.24 GiB/node and 16.009 GiB peak rank RSS. The 8-node cohort **62739306, 62740797, 62740799** has all three exact trials, with median and range 953.10 [951.01, 954.08] s, 114.63 [109.39, 116.16] GiB/node and 26.08 [25.89, 26.45] GiB peak rank RSS. At 16 and 32 nodes the initial f50 trials completed and the remaining repetitions are queued. The native and SpGEMM 16-node f50 RMA jobs have the required comparison PAF.
+
+The 8 GiB f100 pilot **62733125** matched the complete f100 PAF and the census. At 13 epochs it took 3,330.54 s, peaked at 163.56 GiB/node and 29.658 GiB/rank, and used at most 7,315.57 MiB of producer storage per rank. Pipeline cost was 14.80 node-hours. It was 9.7% faster than the 4 GiB median at 26.99 GiB more node memory. That pilot's 163.56 GiB peak is a measurement, while the 235.96 GiB result remains an admission model. Two repetitions are queued. The 16 GiB plan is validated and its pilot remains queued.
