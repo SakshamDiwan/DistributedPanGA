@@ -40,7 +40,7 @@ def write_table(path, rows):
 
 
 def save(fig, output, name):
-    fig.savefig(output / f"{name}.pdf")
+    fig.savefig(output / f"{name}.pdf", metadata={"CreationDate": None, "ModDate": None})
     fig.savefig(output / f"{name}.png", dpi=180)
     plt.close(fig)
 
@@ -225,6 +225,8 @@ def profiles(rows, output, coverage):
             rma_ax.bar(x+k, flush, bottom=issue, color=ORANGE, label="Completion" if i+k == 0 else None)
     rma_ax.set_xticks([4*i+j for i in range(len(metric_rows)) for j in range(3)],
                       [label for r in metric_rows for label in (f"Claim\nf{r['frequency']}", "Index", "Seeds")], fontsize=7)
+    rma_ax.set_ylim(0, 1.3 * max(row[f"{phase}_issue_s"] + row[f"{phase}_flush_s"]
+                               for row in metric_rows for phase in ("claim", "metadata", "payload")))
     rma_ax.set_ylabel("Mean rank time (s)")
     rma_ax.set_title("One-sided requests")
     rma_ax.legend(loc="upper left", fontsize=7)
@@ -241,6 +243,29 @@ def profiles(rows, output, coverage):
     save(fig, output, "mpi_rma_and_synchronization")
 
 
+def trial_stages(rows, output):
+    collected = []
+    for row in rows:
+        if row["measured_status"] != "passed" or row["wall_s"] in ("", "NA"):
+            continue
+        root = Path(row["result_path"].replace("$SCRATCH", os.environ["SCRATCH"], 1))
+        pipeline = root / "pga-mpi-merge.timing.csv"
+        if not pipeline.is_file():
+            continue
+        with pipeline.open() as src:
+            record, = csv.DictReader(src)
+        measurements = {f"driver_{key}": record[key] for key in
+                        ("extract_s", "sort_s", "merge_s", "alignments_s")}
+        try:
+            stages = stage_profile(root)
+        except (ValueError, KeyError, IndexError):
+            continue
+        collected.append({key: row[key] for key in ("job_id", "result_path", "revision", "dataset",
+                                                  "frequency", "cohort", "wall_s")} |
+                         measurements | stages)
+    write_table(output / "trial_stage_metrics.tsv", collected)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--manifest", type=Path, default=HERE/"trials.tsv")
@@ -252,6 +277,7 @@ def main():
     for figure in (scaling, ablation, budgets, profiles):
         figure(rows, a.output, coverage)
     write_table(a.output / "coverage.tsv", coverage)
+    trial_stages(rows, a.output)
 
 
 if __name__ == "__main__":
