@@ -1,0 +1,2 @@
+frequency	job_id	wall_s	global_plan_s	factor_s	count_s	fill_s	cost_s	split_s	queue_s	fetch_s	sort_s	align_s	clean_s	final_sort_s	convert_s
+50	62733172	17.16	1.733	0.05	0.273	1.66	0.832	0.2	0.328	0.104	2.125	9.39	0.068	0.05	0.146

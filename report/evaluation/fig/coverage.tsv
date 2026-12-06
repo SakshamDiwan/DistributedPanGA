@@ -1,0 +1,21 @@
+figure	configuration	successful	required	jobs
+scaling_f50	8 nodes / 64 ranks	0	3	NA
+scaling_f50	16 nodes / 128 ranks	0	3	62733096
+scaling_f50	32 nodes / 256 ranks	0	3	62733124
+scaling_f50	64 nodes / 512 ranks	0	3	NA
+scaling_f100	8 nodes / 64 ranks	0	3	NA
+scaling_f100	16 nodes / 128 ranks	1	3	62723776,62733094,62733095
+scaling_f100	32 nodes / 256 ranks	0	3	62733097
+scaling_f100	64 nodes / 512 ranks	0	3	NA
+ablation	Native RMA	3	3	62724095,62733098,62733099
+ablation	Native bounded	3	3	62724095,62733098,62733099
+ablation	SpGEMM RMA	3	3	62724095,62733098,62733099
+ablation	SpGEMM bounded	3	3	62724095,62733098,62733099
+budget	1 GiB/rank	1	3	62694424,62733092,62733093
+budget	4 GiB/rank	1	3	62723776,62733094,62733095
+budget	8 GiB/rank	0	3	62733125
+budget	16 GiB/rank	0	3	62733126
+cost_rma	f50 profile on	3	3	62733115,62733117,62733172
+cost_rma	f50 profile off	3	3	62733115,62733117,62733172
+cost_rma	f100 profile on	2	3	62733115,62733117,62733172
+cost_rma	f100 profile off	2	3	62733115,62733117,62733172

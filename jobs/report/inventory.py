@@ -1,12 +1,10 @@
 """Extract the final evaluation manifest from a versioned trial catalog and saved artifacts."""
 import argparse
 import csv
-import hashlib
 import os
 import re
 import subprocess
 import sys
-from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "spgemm"))
@@ -35,11 +33,6 @@ def resolve(base, value):
     if value.startswith("$SCRATCH/"):
         return base / value.removeprefix("$SCRATCH/")
     return Path(value)
-
-
-def digest(binary):
-    with binary.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def update(row, base, states):
@@ -103,7 +96,8 @@ def main():
     with a.manifest.open("w") as f:
         writer = csv.DictWriter(f, fieldnames=[*cols, *EXTRAS], delimiter="\t", lineterminator="\n")
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows({field: row.get(field) if row.get(field) not in (None, "") else "NA"
+                          for field in writer.fieldnames} for row in rows)
 
 
 if __name__ == "__main__":
