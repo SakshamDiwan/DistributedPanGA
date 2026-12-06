@@ -83,8 +83,8 @@ static void exchange(Table *local, Table *global, int ranks, MPI_Datatype bin_ty
     if (local->cap) memset(local->bins,0,local->cap*sizeof(CensusBin));
     local->n=0;
 }
-void prefix_band_costs(const SeedFactors *f, const SeedOccurrences *o,
-                       const ProductRow *rows, const size_t *offsets,
+void seed_band_costs(const uint8_t *depth, const SeedOccurrences *o,
+                       const SeedRow *rows, const size_t *offsets,
                        int64_t max_b, int64_t max_diag, const int32_t *index,
                        int ranks, int cost_cap, double *cost)
 {
@@ -98,7 +98,7 @@ void prefix_band_costs(const SeedFactors *f, const SeedOccurrences *o,
         int remaining;
         do {
             while(i<end && local.n<((size_t)1<<19)) {
-                seed_visit_row(f,o,rows[i++],max_b,max_diag,count_one,&local);
+                seed_visit_row(depth,o,rows[i++],max_b,max_diag,count_one,&local);
             }
             exchange(&local,&global,ranks,pair);
             int more=i<end;

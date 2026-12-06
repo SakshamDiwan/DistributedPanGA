@@ -135,7 +135,7 @@ void seed_product(const SeedFactors *f, const SeedOccurrences *o, int64_t *tasks
 
 /* Stable anchor grouping visits each selected product row once. No seed pairs
  * are materialized; back and size fit because accepted intervals are < FREQ. */
-ProductRow *seed_anchor_rows(const SeedFactors *f, const SeedOccurrences *o, size_t *offsets)
+SeedRow *seed_anchor_rows(const SeedFactors *f, const SeedOccurrences *o, size_t *offsets)
 {
     size_t n = 0, cursor[41] = {0};
     for (size_t i = 0; i < o->n; i++) {
@@ -144,8 +144,8 @@ ProductRow *seed_anchor_rows(const SeedFactors *f, const SeedOccurrences *o, siz
         offsets[a+1]++;
         n++;
     }
-    if (n > SIZE_MAX/sizeof(ProductRow)) return NULL;
-    ProductRow *rows = malloc((n ? n : 1)*sizeof(*rows));
+    if (n > SIZE_MAX/sizeof(SeedRow)) return NULL;
+    SeedRow *rows = malloc((n ? n : 1)*sizeof(*rows));
     if (!rows) return NULL;
     for (int a=0; a<o->ncontigs; a++) offsets[a+1] += offsets[a];
     size_t *next = malloc(o->ncontigs*sizeof(*next));
@@ -156,27 +156,27 @@ ProductRow *seed_anchor_rows(const SeedFactors *f, const SeedOccurrences *o, siz
         if (!d) continue;
         size_t a = contig_id(o->entries+i*o->stride+o->mask_offset+2, o);
         SeedInterval v = selected_interval(f, cursor, i, d);
-        rows[next[a]++] = (ProductRow){i, (uint32_t)(i-v.first), (uint32_t)(v.end-v.first)};
+        rows[next[a]++] = (SeedRow){i, (uint32_t)(i-v.first), (uint32_t)(v.end-v.first)};
     }
     free(next);
     return rows;
 }
 
-void seed_visit_row(const SeedFactors *f, const SeedOccurrences *o, ProductRow row,
+void seed_visit_row(const uint8_t *depth, const SeedOccurrences *o, SeedRow row,
                     int64_t max_b, int64_t max_diag, BandVisitor visit, void *context)
 {
     size_t first = row.i-row.back;
-    expand_row(o, row.i, f->length[row.i], (SeedInterval){first,first+row.size},
+    expand_row(o, row.i, depth[row.i], (SeedInterval){first,first+row.size},
                NULL, NULL, max_b, max_diag, visit, context, NULL);
 }
 
-void seed_fill_rows(const SeedFactors *f, const SeedOccurrences *o, const ProductRow *rows,
+void seed_fill_rows(const uint8_t *depth, const SeedOccurrences *o, const SeedRow *rows,
                     size_t n, SeedRange *range, int64_t *cursors, uint8_t *output)
 {
     for (size_t k = 0; k < n; k++) {
-        ProductRow row = rows[k];
+        SeedRow row = rows[k];
         size_t first = row.i - row.back;
-        expand_row(o, row.i, f->length[row.i], (SeedInterval){first, first+row.size},
+        expand_row(o, row.i, depth[row.i], (SeedInterval){first, first+row.size},
                    cursors, output, 0, 0, NULL, NULL, range);
     }
 }

@@ -28,10 +28,10 @@ void seed_factors_free(SeedFactors *f);
 /* With output NULL accumulate task counts, otherwise advance task write cursors. */
 void seed_product(const SeedFactors *f, const SeedOccurrences *o,
                   int64_t *tasks, uint8_t *output);
-typedef struct { size_t i; uint32_t back, size; } ProductRow;
+typedef struct { size_t i; uint32_t back, size; } SeedRow;
 typedef void (*BandVisitor)(void *, size_t, int64_t);
-ProductRow *seed_anchor_rows(const SeedFactors *f, const SeedOccurrences *o, size_t *offsets);
-void seed_visit_row(const SeedFactors *f, const SeedOccurrences *o, ProductRow row,
+SeedRow *seed_anchor_rows(const SeedFactors *f, const SeedOccurrences *o, size_t *offsets);
+void seed_visit_row(const uint8_t *depth, const SeedOccurrences *o, SeedRow row,
                     int64_t max_b, int64_t max_diag, BandVisitor visit, void *context);
 typedef struct {
     const int32_t *index;
@@ -39,6 +39,6 @@ typedef struct {
     const int64_t *ends;
     int failed;
 } SeedRange;
-void seed_fill_rows(const SeedFactors *, const SeedOccurrences *, const ProductRow *,
+void seed_fill_rows(const uint8_t *, const SeedOccurrences *, const SeedRow *,
                     size_t, SeedRange *, int64_t *, uint8_t *);
 #endif

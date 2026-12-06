@@ -4,11 +4,16 @@
 #include <stdint.h>
 #include "GDB.h"
 #include "libfastk.h"
+#include "spgemm_seed.h"
 #include "kmer_adapter.h"   // KmerStreamAdapter, PayloadLayout
 
 // The merge. Run twice by the driver: first with Task_Seed_Counts set (counts seeds
 // per task), then with Seed_Fill_Base / Seed_Fill_Cursor set (writes every seed in place).
 void self_adaptamer_merge(KmerStreamAdapter *kmer_table, PayloadLayout *payload_layout, int64 g1len);
+// Index the accepted native rows without expanding partners. The caller
+// provides zeroed offsets[ncontigs+1] and depth[num_entries].
+SeedRow *native_seed_rows(KmerStreamAdapter *table, const PayloadLayout *layout,
+                          size_t *offsets, uint8_t *depth);
 extern uint8 *Seed_Fill_Base;
 extern int64 *Seed_Fill_Cursor;
 
