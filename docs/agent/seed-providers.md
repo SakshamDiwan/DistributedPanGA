@@ -31,6 +31,10 @@ Every arm matched the complete pristine standalone FastGA 178afcb sorted PAF fro
 
 Primate PAF gates use the independent FastGA reference with the historical self-alignment correction. The pristine 178afcb primates4 reference has 218 original-only and 602 corrected-only rows. Primates14 has 528 and 1,654 respectively. These differences predate both the current provider change and the ONE sanitizer guards. See [reference provenance](streamed-seed-groups.md#independent-fastga-comparison).
 
+### Ordered wire regression
+
+`make test-native-seed-rows` passed eight local cases, including zero output, strict f=10/50/100 cutoff boundaries, nested prefixes, exact duplicate payloads, both orientations and masks. The test takes the actual native materialized merge as its oracle. It checks each task count and compares ordered bytes from the sparse product and the native row provider with task ranges that can split an anchor. It compared 16,698 seed records per implementation and also passed ASan/UBSan.
+
 ### Reproduce
 
 Use `jobs/spgemm/stage-build.sh` to stage an immutable CPU build. Archive the same revision's `jobs/spgemm` beneath a unique scratch directory, export `PGA_BUILD` and `PGA_CONTROLS` to these directories, and submit `17_seed_providers.sbatch` from `$HOME/pga-jobs/spgemm`. The optional `primates4` argument uses 16 ranks on one node with a 256 MiB budget. Submit that mode with `-N1 --ntasks-per-node=16 -c16`. Set `PGA_SAN_BUILD` to a matching staged ASan/UBSan build to gate the primate trial with native bounded small6. The script verifies source-independent complete PAFs and exact producer range catalogs. The profile helpers `epoch_metrics.py`, `epoch_stages.py`, and `epoch_profile.py` read the saved artifacts.
