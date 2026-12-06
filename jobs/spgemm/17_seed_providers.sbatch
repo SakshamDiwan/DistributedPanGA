@@ -29,9 +29,11 @@ python=/usr/bin/python3.11
 
 run() (
     name=$1; stem=$2; ranks=$3; frequency=$4; budget=$5; worker=$6
-    reference=$SCRATCH/pga-spgemm-62711840/upstream/$name/sorted.paf
+    reference=$7
+    nodes=$SLURM_JOB_NUM_NODES
+    [[ $((ranks % nodes)) == 0 ]]
     launch=(srun --kill-on-bad-exit=1 --distribution=block:block --cpu-bind=cores
-            -N2 -n "$ranks" --ntasks-per-node="$((ranks / 2))" -c "$SLURM_CPUS_PER_TASK")
+            -N "$nodes" -n "$ranks" --ntasks-per-node="$((ranks / nodes))" -c "$SLURM_CPUS_PER_TASK")
     mkdir "$name"; cd "$name"
     "${launch[@]}" bash -c 'command -v ALNtoPAF >/dev/null && echo "$SLURM_PROCID $(hostname) $(taskset -pc $$)"' >placement
     for mode in fastga-rma spgemm-rma spgemm-bounded fastga-bounded; do (
@@ -60,6 +62,31 @@ run() (
         touch PASS
     ); done
 )
-run small6 "$SCRATCH/pga-spgemm-62614166/input/small6" 2 10 32768 1048576
-run yeast7 "$SCRATCH/pga-fixtures/yeast/yeast7" 8 100 67108864 16777216
+small6=$SCRATCH/pga-spgemm-62614166/input/small6
+upstream=$SCRATCH/pga-spgemm-62711840/upstream
+case ${1:-fixtures} in
+    fixtures)
+        run small6 "$small6" 2 10 32768 1048576 "$upstream/small6/sorted.paf"
+        run yeast7 "$SCRATCH/pga-fixtures/yeast/yeast7" 8 100 67108864 16777216 "$upstream/yeast7/sorted.paf"
+        ;;
+    primates4)
+        if [[ -n ${PGA_SAN_BUILD:-} ]]; then (
+            mkdir sanitized; cd sanitized
+            export TMPDIR=$PWD PGA_SCRATCH_DIR=$PWD
+            export PGA_FREQ=10 PGA_SEED_KERNEL=fastga PGA_SEED_EPOCH_BYTES=32768 PGA_SEED_ITEM_BYTES=1048576
+            export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0
+            sha256sum -c "$PGA_SAN_BUILD/binary.sha256"
+            cp "$PGA_SAN_BUILD/build.txt" .
+            srun -N1 -n2 -c "$SLURM_CPUS_PER_TASK" --kill-on-bad-exit=1 --cpu-bind=cores                 "$PGA_SAN_BUILD/pga-mpi-merge-asan" "$small6" >out 2>merge.err
+            if grep -E 'runtime error:|ERROR: AddressSanitizer|AddressSanitizer:DEADLYSIGNAL' merge.err; then exit 1; fi
+            files=(out.rank*.paf); [[ ${#files[@]} == 2 ]]
+            sort "${files[@]}" >sorted.paf
+            cmp sorted.paf "$upstream/small6/sorted.paf"
+            touch PASS
+        ); fi
+        fixture=$SCRATCH/pga-fixtures/primates4-chr6
+        run primates4 "$fixture/primates4_chr6" 16 10 268435456 2147483648 "$fixture/gold.fixed.sorted.paf"
+        ;;
+    *) exit 2 ;;
+esac
 touch PASS
