@@ -77,7 +77,9 @@ The cost is memory. On hsapiens90.chr6 at $f=100$ on 32 nodes, the fullest
 node peaks at about 466\,GB of 504\,GB usable. Of that peak, about 75\%
 is stored seeds (13 bytes each, 10.6\,TB over all nodes), 11\% the
 alignment buffers of the 16 ranks, 7\% the operating system and MPI, and
-6\% the shared sequence and its reverse complement.
+6\% the shared sequence and its reverse complement. Bounded epochs
+(Section~\ref{sec:impl:epochs}) remove this floor: the same input then runs
+on 16 nodes with a node peak of 137\,GB (Section~\ref{sec:results:seeds}).
 
 \framing{Give the same breakdown in matrix terms: bytes per nonzero
 contribution (13), nonzeros of $L$ and $R$ (the index), and the expanded

@@ -39,10 +39,13 @@ The pipeline has six stages (Section~\ref{sec:algorithm}).
 \item \textbf{Distributed sort:} records are exchanged by k-mer range and
   sorted locally; the slices, in rank order, hold FastGA's index entries in
   k-mer order.
-\item \textbf{Seed generation:} each rank runs FastGA's adaptamer merge on
-  its slice twice: once to count the seeds of every task (contig pair and
-  strand), and once to write each seed in place. Seeds stay in memory on
-  the rank that made them; other ranks read them directly.
+\item \textbf{Seed generation:} each rank generates the seeds of its
+  slice twice: once to count the seeds of every task (contig pair and
+  strand), and once to write each seed in place. The generator is either
+  FastGA's adaptamer merge or an equivalent sparse matrix product
+  (Section~\ref{sec:impl:spgemm}). Seeds stay in memory on the rank that
+  made them and other ranks read them directly, either all at once or in a
+  sequence of bounded epochs (Section~\ref{sec:impl:epochs}).
 \item \textbf{Planning:} every task gets a cost estimate; small tasks are
   grouped into items and very large tasks are cut into pieces of about one
   item each. Every rank builds the same queue of items.
@@ -59,8 +62,9 @@ close to upstream. Ours are extraction (FastGA's syncmer selection,
 reimplemented, with our own partition and in-window k-mer packing), the
 distributed sort, an adapter that presents a rank's slice through FastGA's
 index interface in place of a GIX file, the cost estimate and the queue,
-the splitting of large tasks, and the bounded all-to-all exchanges
-(Section~\ref{sec:alg:mpi}).
+the splitting of large tasks, the bounded all-to-all exchanges
+(Section~\ref{sec:alg:mpi}), the sparse seed product, and bounded seed
+epochs.
 
 Our correctness criterion is exact agreement with an independent
 single-node FastGA run on the same GDB. FastGA itself had a bug: a value
@@ -68,6 +72,9 @@ left over from one alignment could change the next, so its output depended
 on the order of its tasks. We fixed it with one line in FastGA, and compare
 against this fixed FastGA. Every run is checked at the PAF level: both PAF
 files are sorted bytewise, keeping duplicates, and compared byte for byte.
+Where no single-node FastGA run is possible, as for hsapiens90.chr6 at
+$f=100$, the reference is our own output, which must agree across both seed
+generators and both storage modes (Section~\ref{sec:impl:checks}).
 
 \novel[N2]{Byte-identical output as the correctness criterion for
 distributing an existing tool. Frame it as methodology, with the three

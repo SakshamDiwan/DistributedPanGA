@@ -94,7 +94,10 @@ The merge runs twice: a counting pass gives every task's seed count on
 every rank, and a fill pass writes each seed into its task's place, so a
 rank's seeds are stored in task order. A rank that aligns an item reads that
 item's seeds from every rank that holds some. Seeds are never exchanged
-up front and never written to disk.
+up front and never written to disk. The same two passes can be run as an
+explicit sparse product (Section~\ref{sec:impl:spgemm}), and when the
+seeds do not fit in memory at once they are regenerated and served in
+bounded epochs (Section~\ref{sec:impl:epochs}).
 
 \framing{\textbf{Name the two passes and the missing merge.} The counting
 pass is the symbolic phase of the multiply (output size per entry of $C$,
