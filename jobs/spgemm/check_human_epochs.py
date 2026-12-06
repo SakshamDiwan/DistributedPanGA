@@ -8,7 +8,7 @@ from metrics import fields
 from project_epochs import project
 
 
-def check(plan, census, run, ceiling_mib):
+def check(plan, census, run, ceiling_mib, producer_budget):
     if not (plan/"PASS").is_file():
         raise ValueError("preflight did not pass")
     hosts = {line.split()[1] for line in (plan/"ranks").read_text().splitlines()}
@@ -20,7 +20,7 @@ def check(plan, census, run, ceiling_mib):
     config, = fields(plines,"[bounded]")
     peak = max(float(p["peak_gb"])/1.048576 for p in fields(plines,"[mem-node]") if p["stage"]=="run_peak")
     budget = int(config["producer_limit"])
-    if int(config["max_anchor_visits"])>8 or budget != 1<<30:
+    if int(config["max_anchor_visits"])>8 or budget != producer_budget:
         raise ValueError("unexpected producer or replay budget")
     n=int(config["epochs"])
     model = project(census, budget, emit=False)[16]
@@ -60,5 +60,6 @@ if __name__=="__main__":
     p.add_argument("census",type=Path)
     p.add_argument("--run",type=Path)
     p.add_argument("--ceiling-mib",type=int,required=True)
+    p.add_argument("--producer-budget", type=int, default=1 << 30)
     args=p.parse_args()
-    check(args.plan,args.census,args.run,args.ceiling_mib)
+    check(args.plan,args.census,args.run,args.ceiling_mib,args.producer_budget)
