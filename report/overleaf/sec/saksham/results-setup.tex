@@ -1,0 +1,71 @@
+\subsection{Experimental setup}\label{sec:results:setup}
+
+We ran DistributedPanGA and FastGA on the four pangenomes in
+Table~\ref{tab:datasets} and compared their output and their running time.
+DistributedPanGA ran on one to four nodes; FastGA, which uses threads on a
+single machine, ran on one node. All runs used dedicated CPU nodes on Perlmutter,
+each with 128 cores and 512\,GB of memory. Both tools used FastGA's default parameters.
+
+\todo{Missing detail: node CPU model, compiler and flags, Cray MPICH
+version, FastGA commit, file system for the GDB and scratch, and the
+\texttt{srun} binding flags for both tools.}
+
+
+A run with $P$ ranks on $n$ nodes places
+$P/n$ ranks on each node and pins each rank to an equal share of the node's
+cores. A rank is single-threaded except during the local $k$-mer sort, which
+uses four threads.
+
+\todo{Why 16 ranks per node on 128-core nodes? The 64-rank job fits in half
+of one node by core count. Say whether memory forces this, and add 64 and
+127 ranks on a single node next to the 4-node runs.}
+
+\todo{``Equal core counts'' is not exact while the sort uses four threads
+per rank. Either run the sort single-threaded for these comparisons or say
+so in the captions.}
+
+
+We report the time of each of four stages and their sum, the total time.
+The stages are extraction; the distributed sort; seed generation and
+redistribution (Section~\ref{sec:methods:overview}, stages 3--4); and
+alignment with PAF output (stages 5--6). Ranks that finish extraction
+early wait at the start of the sort for the slowest one; we count that wait
+as extraction, not as sort. Each yeast and primate configuration ran three times. We report the run
+with the median total time, so its stage times add up to its total. Times
+are given to two decimals; speedups, ratios and percentages are rounded.
+The hsapiens90.chr6 rows are single runs, not medians: DistributedPanGA ran
+twice and FastGA once per configuration (Section~\ref{sec:results:human}).
+
+\todo{Human rows: run three repetitions and report the median, as for the
+other datasets.}
+
+
+FastGA ran on one node with $t$ threads. Its time is the sum of
+\texttt{GIXmake}, \texttt{FastGA} and \texttt{ALNtoPAF}. On the yeast and
+primate datasets, \texttt{GIXmake} accepts at most 32 threads, so for
+$t>32$ it ran with 32, and \texttt{FastGA} crashes at startup with 125 or
+more threads, so we measured it up to $t=64$.
+
+\todo{Baseline: on hsapiens90.chr6 FastGA was measured only at 16 and 32
+threads. Add 64 threads, document thread binding and the scratch location,
+and report the \texttt{GIXmake} and \texttt{FastGA} crashes upstream.}
+ \texttt{FAtoGDB} is excluded because both tools
+start from the same GDB.
+
+\begin{table*}[t]
+\caption{Datasets. yeast7 is seven \textit{S.~cerevisiae} strains; the
+primate and human sets are chromosome~6 assemblies from the PGGB benchmark
+collection~\cite{pggbdata}. Contigs are the GDB's gap-free sequences.
+Aligned bases are the summed lengths of FastGA's alignments; one input base
+is counted once for every alignment it is part of.}\label{tab:datasets}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Dataset & Bases & Sequences & Contigs & FastGA alignments & Aligned bases \\
+\midrule
+yeast7 & 83.4\,Mbp & 112 & 119 & 43,126 & 0.55\,Gbp \\
+primates4.chr6 & 672.5\,Mbp & 4 & 100 & 1,547,485 & 4.67\,Gbp \\
+primates14.chr6 & 2.63\,Gbp & 52 & 82 & 4,577,556 & 137.9\,Gbp \\
+hsapiens90.chr6 & 15.51\,Gbp & 1,410 & 1,422 & 1,375,248 & 642.7\,Gbp \\
+\botrule
+\end{tabular}
+\end{table*}

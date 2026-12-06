@@ -1,0 +1,261 @@
+%% Internal roadmap and novelty map, placed at the front of the paper.
+%% Shown when \roadmaptrue (main.tex); never part of the submission.
+%% Tags R1--R7 and N1--N7 match the badges on the boxes in the text.
+
+\newcommand{\roadstep}[4]{%
+  \begin{tcolorbox}[enhanced, breakable, colback=white, colframe=black!65,
+      boxrule=0.5pt, arc=2pt, left=5pt, right=5pt, top=2pt, bottom=2pt,
+      before skip=5pt, after skip=5pt, fontupper=\footnotesize,
+      title={\phantomsection\label{road:#1}\textbf{#1}\enspace #2\hfill #3},
+      fonttitle=\footnotesize\sffamily, colbacktitle=black!75, coltitle=white]
+  #4
+  \end{tcolorbox}}
+\newcommand{\novelidea}[4]{%
+  \begin{tcolorbox}[enhanced, breakable, colback=novelc!5, colframe=novelc,
+      boxrule=0.5pt, arc=2pt, left=5pt, right=5pt, top=2pt, bottom=2pt,
+      before skip=5pt, after skip=5pt, fontupper=\footnotesize,
+      title={\phantomsection\label{nov:#1}\textbf{#1}\enspace #2\hfill #3},
+      fonttitle=\footnotesize\sffamily, colbacktitle=novelc, coltitle=white]
+  #4
+  \end{tcolorbox}}
+\newcommand{\rdo}{\textbf{Do.}\ }
+\newcommand{\rdone}{\par\smallskip\textbf{Done when.}\ }
+\newcommand{\rlead}{\par\smallskip\textbf{Suggested lead.}\ }
+\newcommand{\nwhy}{\par\smallskip\textbf{To make it count.}\ }
+
+\section*{Roadmap to acceptance (internal)}
+
+{\footnotesize\sffamily Planning section, written 17 Nov 2026 and removed
+with \texttt{\textbackslash roadmapfalse}. Abstract due 25 Mar 2027, paper
+1 Apr 2027 (no extensions), AD appendix 28 Apr 2027. Red boxes in the text
+carry the step they belong to (R1--R7); green boxes mark the ideas of
+novelty (N1--N7).\par}
+
+\subsection*{Updates, 2 Dec 2026}
+
+\smallskip\noindent\textbf{Steps.}
+\begin{itemize}
+\item \textbf{R1 done.} The missing alignment was a bug in FastGA: a value
+  left over from one alignment could change the next, so FastGA's output
+  depended on the order of its tasks. With a one-line fix to FastGA, every
+  DistributedPanGA run from 8 to 512 ranks matches FastGA: as sorted PAF on
+  all datasets ($f=10$ and $f=50$), and down to FastGA's stored alignment
+  paths (trace points) on yeast7, primates4.chr6, primates14.chr6 and
+  hsapiens90.chr6 at $f=10$. Left: report the bug upstream(discuss) and merge our fix.
+\item \textbf{R4 done.} Per-task cost estimate, dynamic queue with a shared counter, and
+  splitting of large tasks across ranks with exact output. The slowest
+  rank's aligning time is at most 1.05 times the average on every dataset
+  (6.59 before on primates14.chr6); primates14.chr6's alignment stage went
+  from 1,153.7\,s to 249.9\,s at 64 ranks (Section~\ref{sec:results:balance}).
+\item \textbf{R3 partly done.} The 127-rank cap and the pair-to-rank map are
+  gone (runs on 512 ranks, 32 nodes). Memory measured per node and per stage
+  (Section~\ref{sec:impl:o4}). All MPI exchanges handle counts above 2\,GB.
+  Left: threads per rank (16 of 128 cores used), analysing and cutting memory
+  overhead where possible, the sort questions.
+\item \textbf{R5a partly done.} hsapiens90.chr6 at $f=100$ runs FastGA out of
+  memory on one node (10.6\,TB of seeds); at $f=50$ FastGA takes 4 hours 7
+  minutes. DistributedPanGA finishes $f=100$ in 21 minutes and $f=50$ in 3.4
+  minutes on 32 nodes. Left: the $f=H$, $2H$ sweep, haplotype counts, whole
+  genomes.
+\item \textbf{R5 partly done.} hsapiens90.chr6 at $f=50$ from 4 to 32 nodes
+  (64\% efficiency from 64 to 512 ranks), and $f=100$ on 32 nodes. Left:
+  1 to 32 nodes, three repetitions, haplotype subsets, strong scaling of the
+  current version on every dataset.
+\end{itemize}
+
+\subsection*{The paper that gets accepted}
+
+The current draft would be rejected: it shows a correct port at small scale
+with an unsolved imbalance. The version to aim for makes four claims, each
+backed by one table or figure. The thresholds are suggestions.
+
+\begin{enumerate}
+\item \textbf{Exact.} Output is byte-identical to FastGA at every rank
+  count tested, on every input, with the missing alignment explained.
+\item \textbf{Needed.} There is a realistic input where single-node FastGA
+  runs out of memory or takes hours, and DistributedPanGA finishes it on
+  16 to 64 nodes.
+\item \textbf{Scales.} Strong scaling keeps at least 60\% efficiency from
+  1 to 32 nodes, with the slowest rank within 1.2$\times$ of the average.
+\item \textbf{Explained.} The gap to FastGA at equal resources is traced to
+  a measured cause, not to ``how the work is split''.
+\end{enumerate}
+
+\subsection*{Novelty}
+
+7 ideas, ordered from what the draft already includes to what it still needs to earn. N1–N3 are the design, N4–N5 are findings, and N6–N7 are the results that would support an SC paper. The judgment against the literature is based on memory of the field; confirm each point with a search before making the claim.
+
+\novelidea{N1}{Communication-free seed generation}{in the draft, buried}{%
+  The whole 5-base-prefix buckets are never split across ranks, and FastGA's
+  merge only pairs occurrences that share their first 12 bases. Every
+  candidate group, including the full count tested against the cutoff $f$,
+  therefore sits on one rank, and seed generation needs no communication
+  (Section~\ref{sec:alg:mpi}).
+  \nwhy Prefix partitioning is standard in $k$-mer counting; what is new is
+  the argument that it preserves adaptive seeds and the frequency cutoff
+  exactly. State it as a lemma with a short proof, lead the contribution
+  list with it, and report the bucket balance it costs (R3).}
+
+% If the paper’s core is	Title
+% Exactness plus the design (N1, N2), safe today once R1 is fixed	Exact Distributed-Memory Pangenome Self-Alignment
+% The algorithmic ideas (N1, N6), after R4	Communication-Free Seeding and Exact Load Balancing for Distributed Pangenome Self-Alignment
+% The headline run (N7), after R5	All-Pairs Alignment of [N] Human Haplotypes in [M] Minutes on [K] Nodes with Byte-Identical Output
+% The scaling finding (N4), if the imbalance is only partly fixed	Pair Cost, Not Genome Size, Limits Distributed Pangenome Self-Alignment
+
+\novelidea{N2}{Byte-identical output as the correctness bar}{in the draft, undersold}{%
+  The distributed tool is required to reproduce the sequential tool's
+  output as a multiset of bytes, checked at three levels: extraction
+  records, unit tests and end-to-end PAF
+  (Sections~\ref{sec:methods:overview} and~\ref{sec:impl:o1}).
+  \nwhy Present it as a methodology for distributing an existing
+  bioinformatics tool without revalidating its biology. It only counts
+  once the missing alignment is explained (R1).}
+
+\novelidea{N3}{Pair ownership that leaves FastGA's aligner untouched}{in the draft}{%
+  Every rank derives the same contig-pair-to-rank map from contig lengths
+  alone, seeds are routed to the owner, and FastGA's chaining and alignment
+  code runs unchanged (Section~\ref{sec:alg:alignment}).
+  \nwhy On its own this is engineering. It becomes a contribution together
+  with N6, as the constraint a load balancer must respect.}
+
+\novelidea{N4}{Scaling is set by the pair-cost distribution, not input size}{finding, needs data}{%
+  The human input is six times larger than primates14.chr6 yet scales far
+  better, because its most expensive pair is 0.5\% of the work instead of
+  7\% (Section~\ref{sec:disc:scaling}). Alignment work per input base
+  varies about 8$\times$ across inputs, so weak scaling by input size is
+  not meaningful for self-alignment (Section~\ref{sec:disc:small}).
+  \nwhy Turn it into a predictive model: per-pair cost CDFs for each input
+  and a bound on useful ranks, validated on haplotype subsets (R4, R5).}
+
+\novelidea{N5}{Why process-level partitioning beats FastGA's threads}{hypothesis, untested}{%
+  Both tools run the same alignment code and tie at one core, but
+  DistributedPanGA is up to 6$\times$ faster at 32 cores
+  (Section~\ref{sec:disc:fastga}).
+  \nwhy If profiling shows a real cause (NUMA placement, a serial phase,
+  scratch I/O), this is a transferable insight about shared-memory genome
+  aligners. If it is a baseline misconfiguration, the claim disappears
+  (R2).}
+
+\novelidea{N6}{Load balancing that preserves exact output}{not done; main algorithmic contribution}{%
+  Cost-aware or dynamic scheduling of contig pairs, and splitting of large
+  self-alignments across ranks, while still reproducing FastGA's alignments
+  exactly. The draft calls this an open problem
+  (Section~\ref{sec:disc:future}).
+  \nwhy Solving it is the strongest candidate for the central contribution
+  of the SC version (R4).}
+
+\novelidea{N7}{The regime where distribution is necessary}{not done; main result}{%
+  A realistic pangenome input, for example whole-genome haplotypes or a
+  cutoff $f$ that grows with the number of haplotypes, where single-node
+  FastGA fails or takes hours (Section~\ref{sec:disc:human}).
+  \nwhy This supplies the motivation the paper lacks and, if no distributed
+  pangenome self-aligner exists yet, a first-of-its-kind result (R5a, R5).}
+
+\noindent\textbf{Not novel; do not list as contributions:} the chunked
+all-to-all exchange (MPI-4 has large-count routines), in-memory seed
+buffers and the extraction I/O fix. Keep them short in the implementation
+section.
+
+\subsection*{Steps, in order}
+
+\roadstep{R1}{Exact output at every rank count}{11 Dec 2026}{%
+  \rdo Bisect rank counts between 32 and 64 on hsapiens90.chr6. Compare the
+  seed multiset of the affected contig pair at 32 and 64 ranks to locate the
+  loss (seed generation, redistribution or alignment). Rerun the small
+  inputs many times and under a thread and address sanitizer to rule out a
+  race.
+  \rdone The cause is written down in one paragraph, the fix is merged, and
+  64 ranks are byte-identical in three runs. Unlocks N2.
+  \rlead Harshaan (human runs), with Saksham on the alignment path.}
+
+\roadstep{R2}{A baseline reviewers trust}{18 Dec 2026}{%
+  \rdo Rerun FastGA on all inputs with documented thread binding, NUMA
+  placement and scratch location, at 16, 32 and 64 threads, three
+  repetitions each. Profile it per phase with CPU utilization. Explain why
+  32 threads are slower than 16 on the human input and why
+  DistributedPanGA is up to 6$\times$ faster at equal cores. Make the
+  equal-core comparison exact (sort threads).
+  \rdone Every speedup compares equal resources, medians of three, and
+  Section~\ref{sec:disc:fastga} names the measured cause. Decides N5.
+  \rlead Saksham, with Yifan on NUMA.}
+
+\roadstep{R5a}{Pilot: find the input that needs more than one node}{15 Jan 2027}{%
+  \rdo With FastGA alone, sweep the cutoff $f$ (10, $H$, $2H$) and the
+  number of haplotypes, and try whole-genome inputs, recording time and
+  peak memory including \texttt{GIXmake}. This decides whether the paper
+  has a motivation, so it runs in parallel with R1 and R2.
+  \rdone One input is identified where FastGA fails or needs hours, with
+  the numbers for the introduction. First half of N7.
+  \rlead Erik and Shuo for realistic parameters; Harshaan for the runs.}
+
+\roadstep{R3}{Remove the scale limits}{22 Jan 2027}{%
+  \rdo Lift the 127-rank cap and replace the quadratic pair-to-rank map.
+  Use all 128 cores per node (more ranks, or ranks with threads). Measure
+  memory per stage and cut the 45--50$\times$ overhead where possible.
+  Report record balance after the bucket split and settle the sort
+  questions (implementation, hashing or heavy $k$-mer handling without
+  losing exactness, overlap of communication and computation).
+  \rdone A 16-node run with full nodes completes on hsapiens90.chr6, and
+  the projected memory for the R5a input fits the allocation. Supports N1.
+  \rlead Harshaan (exchanges, extraction), with Yifan on the sort.}
+
+\roadstep{Gate}{Go or no-go for SC27}{29 Jan 2027}{%
+  Go if R1 and R2 are done and R5a found its input. If R5a found nothing,
+  the SC motivation is missing and the better target is a later HPC venue
+  or the original Bioinformatics application note, where correctness and a
+  modest speedup are enough.}
+
+\roadstep{R4}{Fix the alignment imbalance}{12 Feb 2027}{%
+  \rdo Remeasure per-pair costs with the current build. Implement a
+  cost-aware or dynamic schedule (work stealing, moving contigs, or threads
+  for heavy pairs) that keeps output exact. If the largest pair still
+  bounds the stage, split self-alignments.
+  \rdone On primates14.chr6 the slowest rank is close to the largest-pair
+  bound (773\,s today) instead of 1,170--1,394\,s, and the
+  slowest-to-average ratio is at most 1.2 on the human input. Delivers N6
+  and the data for N4.
+  \rlead Saksham.}
+
+\roadstep{R5}{Headline experiment and scaling study}{15 Feb -- 12 Mar 2027}{%
+  \rdo On the R5a input, run 1 to 32 or 64 nodes, three repetitions.
+  Replace the cross-dataset weak scaling with haplotype subsets (11, 22,
+  45, 90). Extend the human chromosome-6 strong scaling beyond two points.
+  Check the Perlmutter allocation and queue times in January; these runs
+  are the schedule risk.
+  \rdone Claims 2 and 3 each have their figure, with efficiency columns.
+  Delivers N7.
+  \rlead Harshaan and Saksham.}
+
+\roadstep{R6}{Rewrite for SC reviewers}{1 -- 22 Mar 2027}{%
+  \rdo New motivation and a contribution list built from N1--N7. Related
+  work with 30 or more references. Implementation as design, not history.
+  Remove the Questions subsection. Fix both figures and the tables. Cite
+  the AI system. Stay within 10 pages (about 3 pages are free today).
+  \rdone A colleague outside the project can state the four claims after
+  reading the first page.
+  \rlead Giulia, with all authors.}
+
+\roadstep{R7}{Reproducibility and AD appendix}{22 Mar; AD 28 Apr 2027}{%
+  \rdo Archive a tagged release with a license and DOI. Record compiler,
+  flags, Cray MPICH version, FastGA commit, binding flags and job scripts.
+  Map each table and figure to its scripts for the AD appendix.
+  \rdone The experimental setup section is complete and the AD appendix
+  tables are filled in.
+  \rlead Saksham and Harshaan.}
+
+\subsection*{What each step buys}
+
+{\footnotesize
+\noindent\begin{tabular}{@{}p{0.68\columnwidth}p{0.27\columnwidth}@{}}
+\toprule
+State of the paper & Likely outcome \\
+\midrule
+Today, formatted and anonymous (N1--N3) & Reject \\
+R1 + R2 + R6 + R7: correct, honest, small scale (adds N2, N5) & Weak reject \\
++ R3 + R4: tens of nodes, imbalance fixed (adds N4, N6) & Borderline \\
++ R5: an input that needs it, with scaling (adds N7) & Weak accept to accept \\
+\bottomrule
+\end{tabular}\par}
+\smallskip
+{\footnotesize\noindent These outcomes are a prediction, not an SC scoring
+rule.\par}

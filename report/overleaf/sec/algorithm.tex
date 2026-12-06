@@ -1,0 +1,181 @@
+\section{Algorithm}\label{sec:algorithm}
+
+\framing{\textbf{Restructure this section along the product.} Suggested
+subsections: 4.1 \emph{Building $L$ and $R$} (extraction); 4.2
+\emph{Partitioning columns} (sort, the lemma); 4.3 \emph{Symbolic and
+numeric multiply} (the two merge passes); 4.4 \emph{Deferred accumulation}
+(seeds stay where they are made); 4.5 \emph{Applying alignment to the
+nonzeros} (cost, queue, blocking). The content is already here; only the
+order and the names change.}
+
+
+\subsection{K-mer extraction}\label{sec:alg:extraction}
+
+Extraction reproduces FastGA's k-mer sampling exactly. Each rank scans a
+contiguous range of whole contigs, balanced by length, in windows of up to
+10\,Mbp. The start $j$ of a 12-mer is selected when the 12-mer is a closed
+syncmer: the minimum of its five canonical 8-mers, under FastGA's fixed
+(non-lexicographic) order, occurs at its first or last 8-mer position.
+With ties, an occurrence at either end suffices.
+
+Each selected position yields up to two records: the forward 40-mer
+starting at $j$ and the reverse complement of the 40-mer ending at the last
+base of the syncmer; a strand is skipped where its 40-mer would leave the
+contig. A record stores the 2-bit packed k-mer with its contig, position
+and strand.
+
+Every window after the first is extended 40 bases to the left, so that
+reverse-complement k-mers and forward k-mers starting before the window
+lie inside it. Only a forward k-mer that runs past the right edge of a
+non-final window is read separately from the GDB. The scan state carries
+across windows, so the selected positions and the order of emitted records
+do not depend on the window size.
+
+\subsection{Data movement between ranks}\label{sec:alg:mpi}
+
+\paragraph{Distributed sort.} Each rank owns a contiguous range of k-mers.
+One all-reduce of record counts per 8-base prefix lets every rank compute
+the same split into $P$ ranges of about $1/P$ of the records; prefixes that
+hold a large share of the records are counted again at 12 bases and may be
+split there. Each rank then radix-sorts its slice and recomputes LCPs,
+correcting the first against the last k-mer of the preceding non-empty
+rank. A range never splits a 12-base prefix, so seed generation needs no
+communication: FastGA's merge pairs only occurrences sharing their first 12
+bases, so every candidate group, including the full count tested against
+the cutoff, lies on one rank, and each rank produces exactly its share of
+FastGA's seeds.
+
+\framing{\textbf{State this as the paper's lemma.} \emph{Let the columns be
+partitioned so that every prefix subtree rooted at a 12-base prefix lies in
+one part, and let rank $p$ hold all nonzeros of $L$ and $R$ in its columns,
+$L_p$ and $R_p$. Then $C=\bigoplus_p L_p\otimes R_p^{\mathsf T}$, every
+degree $d_q$ is known on the rank that holds $q$, and so each rank computes
+its term, cutoff included, without communication.} Proof sketch: a term
+$L_{a,q}\otimes R_{b,q}$ involves one column; adaptamers are at least 12
+bases long, so the columns that decide an adaptamer and its degree share a
+12-base prefix. Then say what is and is not new: with inputs partitioned by
+column, an outer-product multiply is communication-free in general; the
+contribution is that the property survives nested columns and the cutoff,
+and that splitting below 8 bases recovers balance (1.07 against 4.5 times
+the average). The LCP correction at rank boundaries is the detail that
+makes the column hierarchy consistent across ranks.}
+
+
+Splitting at 12 rather than 5 bases matters at scale. With whole 5-base
+buckets (1,024 of them), 512 ranks get about two buckets each, and on
+hsapiens90.chr6 one rank held 4.5 times the average number of records and
+seeds. With the finer split the busiest rank holds 1.07 times the average
+records and, at $f=100$, 1.09 times the average seeds.
+
+\novel[N1]{Communication-free seed generation. This paragraph is the
+paper's best idea: whole-bucket partitioning keeps every adaptamer group,
+and its count against the cutoff, on one rank. State it as a lemma with a
+short proof and move it to the contribution list.}
+
+\yifan[R3]{For load imbalance, I am not sure how using the first five bases as
+the bucket id works with the $k$-mer selection mechanism. I believe buckets
+of very different sizes would still be suboptimal even with a manual
+bucket-grouping stage. A good hash or heavy $k$-mer classification, as in
+HySortK, may help, although the improvement may be small compared to
+alignment.}
+
+\yifan[R3]{``Each rank then radix-sorts its slice'': what radix sort
+implementation is used?}
+
+\todo[R3]{The sort is now a visible share of the human run at $f=10$: 21.42\,s of
+119.20\,s at 64 ranks (18\%) and 7.76\,s of 37.35\,s at 512 ranks (21\%), a
+speedup of 2.8 for 8 times the ranks (Table~\ref{tab:pipeline}). Explain
+where the time goes (exchange, local radix sort, LCP) and whether it
+limits scaling beyond 512 ranks.}
+
+\paragraph{Seeds stay where they are made.} Each rank keeps the seeds it
+generates in memory that other ranks can read directly with one-sided MPI.
+The merge runs twice: a counting pass gives every task's seed count on
+every rank, and a fill pass writes each seed into its task's place, so a
+rank's seeds are stored in task order. A rank that aligns an item reads that
+item's seeds from every rank that holds some. Seeds are never exchanged
+up front and never written to disk.
+
+\framing{\textbf{Name the two passes and the missing merge.} The counting
+pass is the symbolic phase of the multiply (output size per entry of $C$,
+per rank) and the fill pass is the numeric phase into preallocated storage.
+The classical third step, merging the partial products of all ranks into one
+$C$, is never done: each rank keeps its term $L_pR_p^{\mathsf T}$ sorted by
+output entry, and the rank that applies Align to $C_{a,b}$ gathers its
+pieces with \texttt{MPI\_Get}. Call this \emph{deferred accumulation}; it is
+the design choice that removed the up-front seed exchange and it has a clean
+matrix description. The 10.6\,TB is the expanded intermediate of the
+outer-product algorithm, its known weakness, which links directly to the
+batched multiply in future work.}
+
+
+\paragraph{Bounded exchanges.} The remaining all-to-all exchanges (records
+in the sort, per-task cost records, and the pieces of split tasks) carry
+volumes per rank that can exceed the 32-bit counts of
+\texttt{MPI\_Alltoallv}. Large transfers are split into rounds of whole
+records, and the result is byte-identical to a single unbounded exchange
+for any number of rounds (Section~\ref{sec:impl:o2}).
+
+\framing{Under the new framing the bounded exchange is plumbing. Keep one
+sentence here and move the rest to the implementation section or the AD
+appendix.}
+
+
+\subsection{Distributed alignment}\label{sec:alg:alignment}
+
+A \emph{task} is all seeds of one contig pair and strand. Its alignments
+depend only on its seeds and its two contigs, so tasks can be aligned in
+any order and on any rank.
+
+\paragraph{Cost estimate.} Seed counts are a poor guide to alignment work:
+the work in a diagonal band stops growing after a few dozen seeds. A task's
+cost is therefore the sum over its bands of $\min(\text{seeds}, 30)$. Each
+rank counts its own seeds per band, the counts are summed at one owner rank
+per task, and every rank receives all costs.
+
+\framing{\textbf{Cost estimate as a refined symbolic phase.} The estimate
+$\sum_{\text{bands}}\min(\text{seeds},30)$ is a statistic of the value of one
+nonzero, obtained by running the symbolic phase at a finer index: (contig
+pair, strand, diagonal band) instead of (contig pair, strand). Present it
+that way, and contrast it with the standard proxy, the number of
+multiplications per output entry (here, the seed count), which the text
+already says is a poor guide. A scatter plot of estimated against measured
+alignment time for both proxies would make this a result.}
+
+
+\paragraph{Dynamic queue.} Tasks are weighted by estimated work, as in the
+multiway number partitioning of ELBA~\cite{elba}, but handed out
+dynamically. Small tasks are
+grouped into items of about $1/512$ of a rank's fair share. Every rank
+builds the same queue, biggest items first, and a shared counter on rank 0
+hands out the next item to whichever rank asks.
+
+\paragraph{Splitting large tasks.} A task larger than one item is cut along
+the diagonal into window groups of about one item each, which different
+ranks align at the same time. Each group also reads the seeds just beyond
+its two edges, so an alignment that crosses a cut is found exactly as in
+the whole task; the raw alignments of all groups are then joined and
+cleaned up once, as FastGA does for the whole task.
+
+\novel[N6]{Load balancing that preserves exact output is now implemented:
+cost estimate, dynamic queue and splitting of large tasks, with the slowest
+rank within 1.05 of the average. This is the main algorithmic contribution;
+give it the space and the exactness argument it needs.}
+
+
+\framing{\textbf{Blocking a heavy nonzero.} In matrix terms a task larger
+than one item is a nonzero too heavy for one rank, and cutting along the
+diagonal partitions its value into blocks with a halo of seeds beyond each
+edge, as in a stencil decomposition. State the exactness condition as a
+proposition: which halo width guarantees that every chain FastGA would form
+across a cut is formed in at least one block, and why the single join and
+clean-up restores the sequential result. This is the technical core of the
+load-balancing contribution and currently takes four lines.}
+
+
+Each rank aligns with FastGA's routine, which chains seeds, extends chains
+into local alignments and removes redundant ones, writes its own
+\texttt{.1aln} file and converts it to PAF with \texttt{ALNtoPAF}; the
+output is the union of these files. The ranks of a node share one unpacked
+copy of all sequences and its reverse complement, so no rank decodes
+sequence per task.

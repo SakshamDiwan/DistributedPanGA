@@ -1,0 +1,152 @@
+\section{Discussion}\label{sec:discussion}
+
+\subsection{What limits scaling now}\label{sec:disc:small}
+
+With the dynamic queue, the cost estimate and split tasks, the alignment
+work is evenly spread: the slowest rank's aligning time is at most 1.05
+times the average on every dataset, against up to 6.59 with the previous
+static assignment (Table~\ref{tab:previous}). What limits scaling now is the
+work that does not shrink with more ranks. At 512 ranks on hsapiens90.chr6
+at $f=50$, building the shared sequence copy takes about 22\,s and the cost
+estimate about 12\,s, against 115\,s of aligning per rank, which brings
+efficiency from 64 to 512 ranks to 64\% (Table~\ref{tab:f50}). Each
+rank also runs on one thread, so 16 of a node's 128 cores do the aligning.
+
+\framing{Retell in two parts, multiply and apply. The multiply (build,
+partition, symbolic, numeric) is cheap and balanced once columns are split
+finely. The apply dominates, and its limits are the fixed costs named here.
+That split is what a sparse-matrix reader expects and it makes the next
+steps (threads in the apply, batched multiply) read as consequences.}
+
+
+\yifan[R4]{Can we do another load balancing for this alignment stage, such as
+sending some contigs to other ranks? Or some work-stealing mechanism? Or
+giving heavy ones more threads?}
+
+\paragraph{Work per input base.}\label{sec:disc:scaling} Equal input does not mean equal alignment
+work: a stretch of one assembly that matches 13 others is aligned 13 times.
+Per input base, FastGA's output on primates14.chr6 has about 8 times the
+aligned bases of yeast7 (Table~\ref{tab:datasets}), so weak scaling by
+input size is not a meaningful measure for self-alignment.
+
+\novel[N4]{Finding: scalability is set by the per-pair cost distribution,
+not by input size. Back it with cost CDFs and a bound on useful ranks, and
+promote it from the discussion to a result.}
+
+\subsection{Comparison with FastGA}\label{sec:disc:fastga}
+
+Both tools run FastGA's alignment code and take about the same time on one
+core (previous version: 79.97\,s against 81.57\,s on yeast7). With the same
+cores on one node, DistributedPanGA is 1.6--2.4$\times$ faster
+(Section~\ref{sec:results:fastga}). FastGA is a single-node, multithreaded
+tool; DistributedPanGA splits the same work across processes and nodes and
+balances it by estimated cost. We have not yet profiled where the
+single-node difference comes from.
+
+\framing{The framing suggests where to look: FastGA performs the same
+product with a shared accumulator (its seed sort and per-thread parts),
+while Giglio never merges partial products. If profiling shows FastGA's time
+going to that merge, the explanation is a property of the algorithm, not of
+the machine.}
+
+\yifan[R2]{Performance improvement compared to FastGA: I suggest looking deeper
+into NUMA to explain and achieve better scaling.}
+
+\todo[R2]{The one-node difference is still unexplained, and the text says so. Both
+tools run the same alignment code and tie at one core, yet FastGA's
+\texttt{FastGA} step on hsapiens90.chr6 is slower with 32 threads than with
+16 (Table~\ref{tab:fastga}). Profile FastGA per phase with CPU utilization,
+thread binding and NUMA placement, and say whether the gap is a serial
+phase, scratch I/O, memory placement or a misconfigured baseline.}
+
+\novel[N5]{Possible finding: process-level partitioning avoids a
+shared-memory bottleneck in FastGA. It is a contribution only if profiling
+names the cause.}
+
+\subsection{Human scale}\label{sec:disc:human}
+
+At the default cutoff $f=10$, FastGA handles hsapiens90.chr6 on one node in
+under half an hour, so distribution only shortens the run. The cutoff
+changes that. At $f=50$ FastGA needs 4 hours 7 minutes, and at $f=100$ the
+input produces 10.6\,TB of seeds and FastGA runs out of memory on a
+512\,GB node; DistributedPanGA finishes both on 32 nodes, in 3.4 and 21
+minutes (Section~\ref{sec:results:human}).
+
+\novel[N7]{Now shown: at $f=100$ FastGA runs out of memory and at $f=50$ it needs four
+hours. Lead the introduction and the results with it, and confirm with the
+genomics authors which cutoff practice needs for 90 haplotypes.}
+
+\todo[R5]{Complete the cutoff study: a sweep of $f$ (10, 50, 90, 100, 180) for both
+tools with time and peak memory, and a statement of which $f$ a pangenome
+of $H$ haplotypes needs and why.}
+
+The speed and the scale cost memory. The \texttt{FastGA} step peaks at
+14.4\,GB at $f=10$ and 34.1\,GB at $f=50$ on hsapiens90.chr6.
+DistributedPanGA keeps every seed in memory, so at $f=100$ it needs about
+32 nodes: about 75\% of the fullest node's memory is seeds
+(Section~\ref{sec:impl:o4}).
+
+\todo[R3]{State the peak memory of this system at $f=10$ and $f=50$ next to FastGA's
+14.4 and 34.1\,GB, and include \texttt{GIXmake}'s peak in the comparison.}
+
+\subsection{Limitations and future work}\label{sec:disc:future}
+
+\paragraph{Memory.} All seeds are held in memory at once. Generating and
+aligning them in waves, for example one row of the contig-pair table at a
+time, would bound seed memory by one wave at the cost of one extra scan of
+the $k$-mer index per wave; time permitting, exploring a more compact seed format 
+could also help.
+
+\framing{\textbf{Rename ``waves'' to a batched multiply.} Generating seeds
+one row block of $C$ at a time is the standard batched form of the product:
+the symbolic phase already gives the size of every block, so batch
+boundaries can be chosen to fit a memory budget before any seed is made. Say
+that, cite the batched-multiply literature, and note the price (one more
+pass over the columns per batch). A second direction worth one sentence:
+haplotype segments with identical $k$-mer content are duplicate rows of $L$
+and $R$, so the product could be computed on distinct rows and expanded.
+Both follow from the formulation, which is the strongest argument that it is
+more than notation.}
+
+\paragraph{Cores.} Each rank aligns on one thread. Threads within a rank
+would use the idle cores and also speed up the steps that do not shrink
+with more ranks, at the cost of working buffers per thread.
+
+\paragraph{GPU acceleration.}
+Syncmer selection and radix sorting are regular, data-parallel passes over
+packed 2-bit sequence and candidates for GPU offload. They now take a small
+share of the total time, though, so it is an open question whether
+offloading them is worth the minute performance gain, if any. Alignment,
+which dominates, is irregular and harder to offload.
+
+\todo[R3]{Threads within a rank are the cheapest large gain left (16 of 128 cores
+align today). Do it before the scaling study rather than listing it as
+future work.}
+
+\subsection{Questions}\label{sec:disc:questions}
+\begin{enumerate}
+\item \textbf{Frequency cutoff.} The cutoff $f$ drops $k$-mers that occur
+  $f$ or more times, such as those shared by $f$ or more haplotypes. On
+  hsapiens90.chr6, raising it from 10 to 50 and 100 raises the seed records
+  DistributedPanGA stores (both orientations of each pair, twice FastGA's
+  count) from $0.28\times10^9$ to $11.2\times10^9$ and $894\times10^9$, the
+  alignments from 1.38 to 7.65 and 21.6 million, and the aligned bases from
+  642.7 to 1,785 and 2,451\,Gbp. How do running time,
+  scaling and the comparison with FastGA change with a cutoff that grows
+  with the number of haplotypes?
+\item \textbf{Weak scaling.} Equal input per rank does not mean equal
+  alignment work in a self-alignment (Section~\ref{sec:disc:small}). Is weak
+  scaling a meaningful measure for this workload at all?
+\end{enumerate}
+
+\todo[R6]{Remove this subsection for SC27. Answer the first question with the
+$f$ sweep and the second with the haplotype-subset scaling study, then fold
+what remains into the limitations.}
+
+\framing{\textbf{Add a short subsection ``Limits of the matrix view''.}
+Three honest points: Align is not a semiring operation and its cost is not
+predicted by nonzero counts alone; identical output depends on seed order
+and on FastGA's implementation, not on the product; and a general library
+was not used, for the reasons given in Section~\ref{sec:prior}. Close with
+what the view bought: the communication-free partition, the symbolic cost
+estimate, deferred accumulation and the batched multiply.}

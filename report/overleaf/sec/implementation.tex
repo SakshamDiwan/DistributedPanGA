@@ -1,0 +1,90 @@
+\section{Implementation}\label{sec:implementation}
+
+\framing{\textbf{Shrink this section.} With the algorithm told as a matrix
+product, what remains here is: storage of partial products in MPI windows in
+output order; the shared counter; the shared sequence copy; and the
+validation ladder for extraction. Extraction I/O and large-count exchanges
+become a few sentences each. Open the section by saying that Giglio is a
+purpose-built outer-product multiply in C with MPI and reuses FastGA's merge
+and alignment routines as the semiring kernel and the apply function.}
+
+
+\todo[R6]{The extraction subsection still reads as a changelog (``early runs'',
+``previous implementation'', ``now''). Rewrite it as design: what the system
+does and why, with the measurement that justifies it.}
+
+\subsection{Extraction I/O}\label{sec:impl:o1}
+
+Per-rank timers showed that extraction dominated early runs and barely
+shortened as ranks were added. Although the scan held its window in memory,
+each selected k-mer was fetched again from the GDB. The bytes came from the
+file buffer, but every fetch repositioned the file: system-call tracing
+counted one \texttt{lseek} per record. Kernel time per rank stayed roughly
+constant as work per rank fell. We did not isolate why (shared-file-system
+contention is one candidate); the change removes the calls regardless.
+
+Each k-mer is now packed from the window buffer, extended by 40 bases of
+left context (Section~\ref{sec:alg:extraction}); only forward k-mers
+crossing a window's right edge are still fetched. Both paths share one
+packing routine and the selection loop is unchanged, so only the source of
+the bases changes, not which records are emitted or in what order.
+
+Validation has three levels. Extraction output is byte-identical to the
+previous implementation and to a record dump from an instrumented copy of
+FastGA's \texttt{GIXmake}. Unit tests with a 64-base window compare against
+a single-window run, check that both paths fire and together account for
+every record, and run under address and undefined-behaviour sanitizers.
+End-to-end yeast and primate runs match the FastGA reference
+(Section~\ref{sec:methods:overview}).
+
+\subsection{Large-count exchanges}\label{sec:impl:o2}
+
+A single \texttt{MPI\_Alltoallv} has 32-bit counts, so a rank aborts above
+$2^{31}-1$ bytes.
+
+All exchanges use one routine. Ranks exchange per-peer sizes as 64-bit
+integers and agree on the smallest per-round budget (1\,GB by default). If
+every rank's totals fit, a single \texttt{MPI\_Alltoallv} is used.
+Otherwise each peer's data moves in rounds of at most $c$ bytes: the budget
+divided by $P$, rounded down to whole records and capped so displacements
+fit in an \texttt{int}. All ranks run the same number of rounds, and each
+received chunk is copied to its final offset, so the output is identical to
+one exchange and staging stays below twice the budget. The planning
+arithmetic has no MPI calls, so unit tests exercise sizes far above
+$2^{31}$ without allocating them.
+
+Unit and MPI tests on 1--8 ranks with budgets down to 256 bytes pass, and
+with a 2\,MB budget, which forces rounds in every exchange, the output on
+all four datasets is identical to the single-exchange version, with
+unchanged run times.
+
+\yifan[R3]{Large-count exchanges: would it be possible to overlap some
+communication and computation?}
+
+\todo[R6]{Reviewers will ask why we chunk by hand instead of using MPI-4
+\texttt{MPI\_Alltoallv\_c}. Justify (memory bound on staging?) or switch.}
+
+\subsection{In-memory seeds}\label{sec:impl:o4}
+
+Seeds live in memory allocated with the MPI window that serves them, in
+task order, so a rank's part of any item is one contiguous range that other
+ranks read with \texttt{MPI\_Get}. A shared counter on rank 0
+(\texttt{MPI\_Fetch\_and\_op}) hands out items, and MPI's background progress
+serves these reads while the owning rank is busy aligning. Seeds never
+touch files; alignment files (\texttt{.las}, \texttt{.1aln}) go to scratch.
+
+The cost is memory. On hsapiens90.chr6 at $f=100$ on 32 nodes, the fullest
+node peaks at about 466\,GB of 504\,GB usable. Of that peak, about 75\%
+is stored seeds (13 bytes each, 10.6\,TB over all nodes), 11\% the
+alignment buffers of the 16 ranks, 7\% the operating system and MPI, and
+6\% the shared sequence and its reverse complement.
+
+\framing{Give the same breakdown in matrix terms: bytes per nonzero
+contribution (13), nonzeros of $L$ and $R$ (the index), and the expanded
+product. The ratio of product to inputs is the compression factor of the
+multiply and the number a sparse-matrix reader will look for.}
+
+
+\todo[R3]{The breakdown above covers $f=100$. Still missing: the same breakdown at
+$f=10$ and $f=50$, \texttt{GIXmake}'s peak for FastGA, and a projection to a
+whole-genome input.}

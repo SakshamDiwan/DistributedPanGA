@@ -1,0 +1,45 @@
+\subsection{Data movement between ranks}\label{sec:alg:mpi}
+
+Ranks exchange data twice: records during the distributed sort, and seeds
+before alignment.
+
+\paragraph{Distributed sort.} Each record is assigned to one of 1{,}024
+buckets by the first five bases of its k-mer. One all-reduce of bucket
+counts lets every rank compute the same split into $P$ contiguous bucket
+ranges of about $1/P$ of the records, by the rule FastGA uses to divide its
+index among threads. Each rank then radix-sorts its slice and recomputes
+LCPs, correcting the first against the last k-mer of the preceding non-empty rank.
+Because buckets are never split, seed generation needs no communication:
+FastGA's merge pairs only occurrences sharing their first 12 bases, so
+every candidate group, including the full count tested against the cutoff,
+lies on one rank, and each rank produces exactly its share of FastGA's
+seeds.
+
+\yifan{For load imbalance, I am not sure how using the first five bases as
+the bucket id works with the $k$-mer selection mechanism. I believe buckets
+of very different sizes would still be suboptimal even with a manual
+bucket-grouping stage. A good hash or heavy $k$-mer classification, as in
+HySortK, may help, although the improvement may be small compared to
+alignment.}
+
+\yifan{``Each rank then radix-sorts its slice'': what radix sort
+implementation is used?}
+
+\todo{Report the balance of records per rank after the split at 32 and 64
+ranks. With 1,024 buckets, 64 ranks get about 16 buckets each. Note that a
+hash would break the property that slices in rank order equal FastGA's
+index order; say whether exactness survives it.}
+
+\todo{The sort is 8--10\% of the human run and scales poorly from 32 to 64
+ranks (22.65\,s to 18.16\,s, Table~\ref{tab:pipeline}). Explain.}
+
+
+\paragraph{Seed redistribution.} Each seed is sent to the rank that owns
+its contig pair (Section~\ref{sec:alg:alignment}); the merge writes it
+straight into an in-memory buffer for that rank.
+
+\paragraph{Bounded exchanges.} Both exchanges are all-to-all
+exchanges of fixed-size records whose volume per rank can exceed the 32-bit
+counts of \texttt{MPI\_Alltoallv}. Large transfers are split into rounds
+of whole records, and the result is byte-identical to a single unbounded
+exchange for any number of rounds (Section~\ref{sec:impl:o2}).
