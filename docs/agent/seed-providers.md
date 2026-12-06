@@ -9,3 +9,28 @@ Both bounded providers use a 16-byte descriptor with the occurrence index and re
 The provider supplies count, bounded-index preparation, band enumeration and fill. The scheduler owns task order, count-checked cursors, budgets, queue publication and giant cleanup. An epoch visits only its indexed anchors. A boundary anchor may be visited by adjacent epochs subject to the existing replay limit. Within any given task, rows and their partner intervals expand in the same order as the native materialized traversal. The integrated validation checks producer counts, ordered band/halo ranges, and complete PAF multisets before considering larger datasets.
 
 The human 4 GiB comparison uses the earlier immutable PR #23 executable. It isolates the producer budget from this provider change.
+
+## Matched fixture validation
+
+Job **62724095**, revision eaa144c, ran all four modes on the same two CPU nodes. Small6 used two ranks at f=10 with a 32 KiB bounded budget. Yeast7 used eight ranks at f=100 with a 64 MiB budget. Placement used block rank assignment and core binding in both cases.
+
+| Dataset | Provider and storage | Wall s | Peak node GiB | Peak rank GiB | Producer MiB/rank | Epochs | Node-hours |
+|---|---|---:|---:|---:|---:|---:|---:|
+| small6 | Native RMA | 1.67 | 25.46 | 0.275 | 0.05 | 1 | 0.00093 |
+| small6 | SpGEMM RMA | 1.46 | 25.37 | 0.277 | 0.05 | 1 | 0.00081 |
+| small6 | SpGEMM bounded | 1.46 | 25.37 | 0.280 | 0.03 | 2 | 0.00081 |
+| small6 | Native bounded | 1.93 | 25.37 | 0.276 | 0.03 | 2 | 0.00107 |
+| yeast7 | Native RMA | 19.64 | 28.23 | 0.887 | 420.17 | 1 | 0.01091 |
+| yeast7 | SpGEMM RMA | 18.69 | 28.42 | 0.898 | 420.17 | 1 | 0.01038 |
+| yeast7 | SpGEMM bounded | 22.19 | 27.56 | 0.633 | 63.02 | 7 | 0.01233 |
+| yeast7 | Native bounded | 22.70 | 27.66 | 0.628 | 63.02 | 7 | 0.01261 |
+
+Node-hours are pipeline wall time times allocation nodes. Node peaks include the operating system; all modes ran on the same hosts in sequence, one trial each. Small6 memory and runtime differences are dominated by baseline memory and launch overhead.
+
+Every arm matched the complete pristine standalone FastGA 178afcb sorted PAF from 62711840, with 24 small6 rows and 332,904 yeast7 rows including duplicates. All normalized per-producer task and halo ranges matched native RMA. Each kernel generated 13,930 and 387,984,509 directed seeds, respectively. The yeast7 native index used 130.04 MiB/rank at most, versus 129.80 MiB for SpGEMM. It took up to 0.44 versus 0.10 s per rank to build. The yeast7 bounded modes both required at most two visits per anchor, and the mean rank time in the initial cleanup exchange was 0.168 s for native and 0.166 s for SpGEMM. In materialized modes it was at most 0.003 s. The native bounded mode reduced peak rank RSS by 29.2% versus native RMA and added 15.6% wall time, with a 2.0% decrease in sampled node peak.
+
+Primate PAF gates use the independent FastGA reference with the historical self-alignment correction. The pristine 178afcb primates4 reference has 218 original-only and 602 corrected-only rows. Primates14 has 528 and 1,654 respectively. These differences predate both the current provider change and the ONE sanitizer guards. See [reference provenance](streamed-seed-groups.md#independent-fastga-comparison).
+
+### Reproduce
+
+Use `jobs/spgemm/stage-build.sh` to stage an immutable CPU build. Archive the same revision's `jobs/spgemm` beneath a unique scratch directory, export `PGA_BUILD` and `PGA_CONTROLS` to these directories, and submit `17_seed_providers.sbatch` from `$HOME/pga-jobs/spgemm`. The optional `primates4` argument uses 16 ranks on one node with a 256 MiB budget. Submit that mode with `-N1 --ntasks-per-node=16 -c16`. Set `PGA_SAN_BUILD` to a matching staged ASan/UBSan build to gate the primate trial with native bounded small6. The script verifies source-independent complete PAFs and exact producer range catalogs. The profile helpers `epoch_metrics.py`, `epoch_stages.py`, and `epoch_profile.py` read the saved artifacts.
