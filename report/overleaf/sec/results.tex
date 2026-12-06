@@ -234,6 +234,116 @@ against 1,480.42\,s at 16 threads); these two compare four nodes with one.
 cannot be the baseline for the headline speedup. Rerun with documented
 binding and explain it.}
 
+\subsection{Seed kernel and seed storage}\label{sec:results:seeds}
+
+This section evaluates the sparse seed product
+(Section~\ref{sec:impl:spgemm}) and bounded producer epochs
+(Section~\ref{sec:impl:epochs}) separately. Each comparison runs both
+modes with the same executable and placement. Unless noted, each cell is
+one trial, so small differences in wall time and memory are within the
+variation between allocations.
+
+\paragraph{Correctness.} Table~\ref{tab:seed-correct} lists the reference
+used for each input. Every run below matched its reference byte for byte,
+including duplicate rows. Both kernels produced identical directed seed
+counts on every input: 13,930 on small6, 387,984,509 on yeast7 at $f=100$,
+1,117,927,570 on primates4 and 4,532,398,958 on primates14. Every bounded
+run reproduced the per-producer census totals and, on the fixtures, every
+normalized producer range of the native materialized run.
+
+\begin{table}[!htb]
+\caption{References for the seed-kernel and storage experiments. Rows
+count duplicates. Pristine is standalone FastGA 178afcb; corrected adds
+the existing self-straddle coordinate fix; distributed is our own output,
+identical across kernels and storage modes.}\label{tab:seed-correct}
+\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrlrl@{}}
+\toprule
+Input & $f$ & Reference & Rows & Modes matched \\
+\midrule
+% 62711840, 62724095
+small6 & 10 & pristine & 24 & all four \\
+% 62617329, 62693983
+yeast7 & 50 & fixed FastGA & 185,710 & kernels, bounded \\
+% 62711840, 62724095, 62733098/99
+yeast7 & 100 & pristine & 332,904 & all four \\
+% 62724359
+primates4 & 10 & corrected & 1,547,869 & all four \\
+% 62711683
+primates14 & 10 & corrected & 4,578,682 & kernels, bounded \\
+% 62739306 and later
+hsapiens90.chr6 & 50 & fixed FastGA & 7,652,088 & SpGEMM bounded \\
+% 62692860/61, 62694424, 62723776
+hsapiens90.chr6 & 100 & distributed & 21,625,819 & three of four \\
+\botrule
+\end{tabular}
+\end{table}
+
+\paragraph{Seed kernel.} Table~\ref{tab:kernel} compares the sparse
+product with the native merge. Kernel time is the largest per-rank sum of
+factor construction, counting and fill. The sparse product reduced it by
+1.25 to 2.55$\times$ on every input. Its factors took at most 270\,MB per
+rank on primates14. The effect on end-to-end time is small on the
+fixtures, where alignment dominates, and the yeast7 wall times at $f=50$
+and $f=100$ were higher with the sparse kernel. On human chromosome 6 at
+$f=100$ the kernel saved 480\,s per rank and the pipeline finished
+14.4\% sooner, with the same node peak.
+
+\begin{table}[!htb]
+\caption{Native merge against the sparse product, one trial each on the
+same placement. Kernel: largest per-rank factor + count + fill seconds.
+Wall: whole pipeline.}\label{tab:kernel}
+\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& & & \multicolumn{2}{c}{Kernel (s)} & \multicolumn{2}{c}{Wall (s)} \\
+Input & $f$ & Ranks & Native & Sparse & Native & Sparse \\
+\midrule
+% 62615188
+yeast7 & 10 & 8 & 1.94 & 1.24 & 249.70 & 238.25 \\
+scerevisiae8 & 10 & 8 & 2.73 & 1.68 & 222.32 & 211.58 \\
+% 62617329, 62617331
+yeast7 & 50 & 8 & 2.28 & 1.44 & 136.78 & 167.62 \\
+yeast7 & 100 & 8 & 2.62 & 1.61 & 109.74 & 126.79 \\
+% 62617333, 62617336
+primates4 & 10 & 16 & 5.13 & 4.10 & 352.27 & 327.55 \\
+primates14 & 10 & 32 & 7.39 & 3.97 & 783.15 & 747.54 \\
+% 62692861, 62692860 (32 nodes x 4 ranks)
+hsapiens90.chr6 & 100 & 128 & 790.22 & 310.15 & 3,307.36 & 2,830.60 \\
+\botrule
+\end{tabular}
+\end{table}
+
+\paragraph{Seed storage.} Bounded epochs trade producer memory for time,
+and the producer reduction does not carry over one-for-one to the node
+peak. On primates4 (one node, 16 ranks, 256\,MB per rank) both bounded
+modes cut the largest producer window from 739.59 to 231.33\,MB per rank
+in four epochs. Wall time rose from 64.40 to 79.18\,s (native) and from
+63.22 to 77.20\,s (sparse), and the sampled node peak rose rather than
+fell, from 50.93 to 58.08\,GB and from 51.69 to 57.13\,GB. The descriptor
+index (7.36\,GB across the 16 ranks) stays live with the adapter, the
+shared genome and the worker buffers, and the peak moved to alignment and
+cleanup of the third epoch.
+
+The time cost comes from epoch boundaries. In a matched primates14
+profile (two nodes, 32 ranks), a 128\,MB budget gave 14 epochs and took
+1,046.99\,s, against 503.45\,s for materialized storage; a 512\,MB budget
+gave four epochs and took 583.93\,s. Mean worker service per rank was
+407.69, 407.97 and 408.69\,s in the three runs. The extra time is waiting:
+each epoch ends with a collective exchange in whole-giant cleanup, and
+ranks reach it as soon as their last item is done. The size exchange in
+that collective accounts for 472.12 of the 472.37 additional mean seconds
+at 128\,MB, while local cleanup CPU stayed at 5.2\,s in every mode. The
+smaller budget gave the lowest sampled node peak, 8.3\% below
+materialized storage.
+
+The native bounded provider matched the sparse one on every fixture. On
+yeast7 at $f=100$ (two nodes, eight ranks, 64\,MB per rank, three
+allocations) both bounded modes lowered the producer maximum from 420.17 to
+63.02\,MB per rank; Section~\ref{sec:results:human} gives the times.
+Building its index took up to 1.63\,s per rank on primates4, against
+0.48\,s for the sparse provider.
+
 \subsection{Human chromosome 6 at higher cutoffs}\label{sec:results:human}
 
 hsapiens90.chr6 holds 90 human haplotypes of chromosome~6 from the same
@@ -340,13 +450,29 @@ At 1\,GB, wall time ranged from 5,102.88 to 5,113.89\,s and
 node peaks from 114.15 to 114.82\,GB. At 4\,GB the ranges were
 3,684.25 to 3,700.86\,s and 135.90 to 137.33\,GB.
 
+Bounded storage is what makes the 16-node placement possible: materialized
+storage would need 10.57\,TB of producer windows, more than the 16 nodes
+hold. Against the materialized sparse run on 32 nodes, the first 4\,GB
+trial (62723776) took 30.7\% longer, used 67.6\% less peak memory per node
+and 34.6\% fewer pipeline node-hours (16.45 against 25.16). The two runs
+differ in node count and rank density as well as storage, so this is a
+comparison of feasible configurations, not an isolated effect of storage.
+At 1\,GB, giant cleanup took up to 2,001.55\,s on one rank against
+567.36\,s at 4\,GB, and the arrival-skew proxy fell from 1,827.78 to
+515.78\,s per rank, the same mechanism as on primates14.
+
+\todo[R1]{The 512-rank headline numbers above (1,278.5\,s at $f=100$,
+203.5\,s at $f=50$, balance 1.002) have no certified job record; the cited
+job 62268363 is labelled as $f=10$. Confirm their provenance or move the
+headline to the certified cohorts in Table~\ref{tab:bounded-f100}.}
+
 \paragraph{Matched yeast7 ablation.}
 Across three allocations at $f=100$ with two nodes and eight
 ranks, median whole-pipeline times were 20.80\,s for native
 materialized, 22.70\,s for native bounded, 18.69\,s for SpGEMM
 materialized and 21.72\,s for SpGEMM bounded. Both bounded modes
-used a 64\,MiB/rank budget and lowered maximum producer storage
-from 420.17 to 63.02\,MiB/rank. Sampled node-peak ranges overlapped
+used a 64\,MB/rank budget and lowered maximum producer storage
+from 420.17 to 63.02\,MB/rank. Sampled node-peak ranges overlapped
 across all four modes. All runs matched the 332,904-row pristine
 standalone FastGA PAF.
 

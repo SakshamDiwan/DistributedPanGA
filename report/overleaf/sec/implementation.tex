@@ -84,7 +84,151 @@ contribution (13), nonzeros of $L$ and $R$ (the index), and the expanded
 product. The ratio of product to inputs is the compression factor of the
 multiply and the number a sparse-matrix reader will look for.}
 
-
 \todo[R3]{The breakdown above covers $f=100$. Still missing: the same breakdown at
 $f=10$ and $f=50$, \texttt{GIXmake}'s peak for FastGA, and a projection to a
 whole-genome input.}
+
+\subsection{Seed generation as a sparse product}\label{sec:impl:spgemm}
+
+Let $x_0,\dots,x_{n-1}$ be the sorted, sampled and oriented 40-mer
+occurrences held by one rank, and let $\ell_i$ be the number of leading
+bases that $x_{i-1}$ and $x_i$ share. Within a non-singleton group of
+occurrences that share 12 bases, occurrence $i$ selects the prefix length
+$d_i=\max(\ell_i,\ell_{i+1})$. Its interval $I_i$ holds every occurrence
+with that prefix, including $i$ itself. The native merge accepts the row
+only if $|I_i|<f$, counted before masking, and then pairs $i$ with every
+other eligible member of $I_i$. It does not search for a shorter rare
+prefix when a row is rejected.
+
+We write this relation as a product of two sparse matrices. The columns
+are the accepted labels $\alpha=(d,\text{prefix of length }d)$. The left
+factor $L\in\mathbb{N}^{n\times m}$ has $L_{i\alpha}=d_i$ when
+occurrence $i$ selects $\alpha$ and is eligible under the mask rule. The
+right factor $R\in\{0,1\}^{n\times m}$ has $R_{j\alpha}=1$ when occurrence
+$j$ has the prefix of $\alpha$ and is eligible. The seeds are the
+off-diagonal nonzeros of
+\[
+S = L R^{\mathsf T},\qquad
+\text{seeds}=\{(i,j,S_{ij}) : i\neq j,\ S_{ij}\neq 0\}.
+\]
+Each row of $L$ has at most one nonzero, so ordinary arithmetic returns
+the selected seed length $d_i$ itself, not a count or a sum of lengths,
+and no custom semiring is needed. The diagonal is removed by occurrence
+identity. Removing equal contigs or equal coordinates instead would drop
+legitimate self-contig seeds and duplicate occurrences. The relation is
+asymmetric: a symmetric $AA^{\mathsf T}$, or a product that places every
+ancestor prefix in both factors, emits pairs the native merge does not
+and counts nested matches twice.
+
+Neither factor is stored explicitly. $L$ is one byte per occurrence
+holding $d_i$. For each depth, $R^{\mathsf T}$ is the sorted list of
+half-open runs of the accepted columns, two native-size endpoints per
+run. Strand, position, contig and mask stay in the sorted adapter, and
+masks are applied lazily while a run is expanded. Each interval vector
+grows by about $1.5\times$ and each column has at least one selecting
+occurrence, so the factors take at most $n+24m\le 25n$ bytes per rank,
+apart from allocator overhead. A rejected high-frequency interval is
+scanned once per depth and stores nothing.
+
+The product runs in two passes over the same factors. The symbolic pass
+increments dense per-task counts; a task is one contig pair and strand
+combination (Section~\ref{sec:alg:alignment}). Prefix sums of these counts
+give exact cursors, and the numeric pass scatters each seed record into
+its task's cursor. The record clears the strand bit of the first
+occurrence, keeps that of the second, and stores opposite orientation in
+bit 7 of the length byte. Both passes preserve multiplicity: identical
+occurrences, and even identical serialized records, remain separate
+seeds. The factors are freed immediately after the numeric pass. The
+sparse product and the native merge are selected at run time
+(\texttt{PGA\_SEED\_KERNEL}) and share the adapter, the task layout and
+everything downstream.
+
+\subsection{Seed storage: materialized or bounded epochs}\label{sec:impl:epochs}
+
+Seed generation and seed storage are independent choices. Either kernel
+can feed either storage mode, and both modes use the same task order,
+cost estimate, queue items, halos and whole-giant cleanup.
+
+\paragraph{Materialized storage.} Each rank allocates one MPI window sized
+exactly to its local seed count and keeps it until alignment is done
+(Section~\ref{sec:impl:o4}). On hsapiens90.chr6 at $f=100$ this is
+893,784,806,949 directed seeds, 10.57\,TB at 13 bytes per record, or up to
+349.27\,GB of producer data on one node at 32 nodes with four ranks per
+node.
+
+\paragraph{Bounded producer epochs.} With a per-rank budget $B$
+(\texttt{PGA\_SEED\_EPOCH\_BYTES}), the pipeline instead regenerates seeds
+in a sequence of epochs, and each producer window holds at most $B$ bytes.
+\begin{enumerate}
+\item \emph{Anchor index.} Each rank keeps a compact index of the accepted
+rows: a 16-byte descriptor (occurrence index and relative interval) per
+selected occurrence, plus one depth byte per input occurrence. No
+seed-pair index is stored, and the 128\,MB adapter prefix table is
+released.
+\item \emph{Global planning without seeds.} One grouped traversal of the
+index counts seeds per diagonal band for every producer. These counts are
+exchanged among owner ranks in bounded packets and capped at 30 seeds per
+band only after they are summed. This gives the same task costs, batches,
+giant tasks and item target as the materialized path, without
+materializing a seed array.
+\item \emph{Packing.} Whole scheduler units are packed into epochs in task
+order, using each unit's largest producer contribution, so that no
+producer exceeds $B$ in any epoch. A unit is never split across epochs.
+Preflight rejects a plan that would need more than eight fill visits to
+any one anchor. An anchor on an epoch boundary may be expanded in both
+neighbouring epochs.
+\item \emph{Epoch execution.} Within an epoch each producer expands only
+the indexed anchors overlapping its range and writes the records into its
+window. Every task slice must end exactly at its counted offset. Workers
+use the original item target, block widths, complete halos, cost order
+and atomic claims. Each giant task finishes all of its groups and its
+cleanup within one epoch, before the window is released. Claims are
+synchronized between epochs, so idle ranks cannot take items from the
+next epoch. The shared genome and the alignment output persist across
+epochs, followed by one final sort and merge.
+\end{enumerate}
+The budget bounds producer storage only. Worker buffers, owner exchange
+space and raw alignments have their own limits. A worker item larger than
+its own budget fails explicitly rather than being cut, since cutting a band
+would change the alignments. Total memory therefore still depends on the
+data, and a smaller budget does not always lower the node peak
+(Section~\ref{sec:results:human}).
+
+\paragraph{Native bounded provider.} The anchor index can also come from
+the native merge. Its accepted rows map back to absolute adapter positions
+immediately after the frequency and mask checks. Two row-only walks reuse
+the native prefix cache: the first counts accepted rows per anchor, the
+second writes them into the exact-sized index in occurrence order. Both
+walks keep the native LCP scan and cutoff lookahead and skip only the
+partner loop. Partner masking, task indexing, band conversion and
+serialization are shared with the sparse provider, so within any task the
+rows and partners expand in the same order as the native materialized
+merge.
+
+\subsection{Correctness checks}\label{sec:impl:checks}
+
+A run counts as correct only if its complete sorted PAF, with duplicate
+rows, is byte-identical to the reference (\texttt{LC\_ALL=C} sort). Exit
+status alone is not sufficient. Where no standalone reference exists, as
+for human chromosome 6 at $f=100$, the reference is the distributed output,
+and we require agreement across both kernels and both storage modes. Each
+bounded run must also reproduce the census seed count of every producer
+and the planned per-epoch byte counts. The fixture runs additionally
+compared all published producer ranges, after removing the epoch offset,
+with the native materialized run.
+
+Below the pipeline, the sparse and native kernels were compared on 682
+synthetic cases (27,456 records per kernel) under AddressSanitizer and
+UBSan. The cases cover $f=10$, 50 and 100, groups exactly at and below the
+cutoff, nested prefixes, masked endpoints, duplicate payloads and both
+orientations. Per-task counts, final cursors and the task-ordered byte
+streams all matched. An ordered-wire test compared 16,698 records from the
+sparse product and the native row provider against the native merge,
+with task ranges that split an anchor.
+
+Two undefined-behaviour bugs in the vendored ONE library's schema parser,
+found by UBSan, were fixed. The independent reference is pristine FastGA
+178afcb. On small6 and yeast7 it matches our output exactly. On primates4
+and primates14 the comparison uses FastGA with the existing self-straddle
+coordinate correction, because pristine FastGA differs from it by 218/602
+and 528/1,654 rows (pristine-only/corrected-only).
