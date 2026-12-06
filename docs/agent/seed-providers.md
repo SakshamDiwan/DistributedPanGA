@@ -49,3 +49,20 @@ Job **62724359** passed ASan/UBSan on the new native bounded small6 path before 
 All modes matched 1,547,869 corrected-reference PAF rows (SHA-256 `85ccec8e73e51c48d428054cfaf4750f5e39a37ea4280dca8786a89ff6340698`), 1,117,927,570 directed seeds and every normalized producer range. Native index construction took 1.63 s on the slowest rank, versus 0.48 s for SpGEMM. The measured descriptor and depth capacity across all 16 ranks was 7.36 GiB for either provider. It remains live alongside the adapter, shared genome and worker buffers. Both bounded modes peaked around alignment and cleanup of the third epoch. The largest within-host increase over startup was **30.33 / 30.14 GiB** for native / SpGEMM bounded, versus **26.04 / 25.84 GiB** for native / SpGEMM RMA. The producer reduction alone does not predict total memory savings.
 
 Mean cumulative time in the first cleanup exchange was 1.97 / 1.94 s for native / SpGEMM RMA and 9.14 s for both bounded modes. Owner cleanup CPU stayed near 0.09 s. The similar increase in queue-arrival skew supports smoothing the per-epoch load or reducing epoch count when more producer memory is available. RMA gave the best measured runtime and total memory on this placement. The native bounded provider establishes that the scheduler can consume either kernel. Scaling the native provider to human would add a slower native count and index pass, with no measured memory advantage over bounded SpGEMM.
+
+## Human 4 GiB storage comparison
+
+Job **62723776** uses PR #23 commit ecc6efd, the executable from the 1 GiB run. It runs on 16 CPU nodes with eight ranks and 32 logical CPUs per rank. The submitted time limit is three hours with a 2 h 15 min backfill minimum. Admission compares the immutable executable with preflight 62716729, checks the live memory ceiling and requires at least 32 GiB headroom over the 203.96 GiB/node model. The batch checks scratch quota and available disk, then keeps the live node memory reserve guard from the 1 GiB run. The worker item limit is the census maximum of 1,048,049,704 bytes.
+
+After alignment, the batch checks each rank's 26 epoch sizes and the complete queue statistics against the preflight and census. It sorts all 128 PAF shards, including duplicate rows, and must pass byte-for-byte comparison against 62694424 and 62692860. The native RMA run 62692861 previously matched the latter exactly. The saved independent human FastGA fixture is f=10. The human comparison uses these exact DistributedPanGA controls.
+
+To reproduce the 4 GiB submission for a new experiment, archive the `jobs/spgemm` helpers from this branch to a scratch directory and export `PGA_CONTROLS` to that copy. Stage `10_human_bounded.sbatch` in the execution directory. Use the following paths and job options:
+
+```bash
+export PGA_BUILD="$SCRATCH/pga-spgemm-build-$(git rev-parse ecc6efd)"
+export PGA_PLAN_DIR="$SCRATCH/pga-spgemm-62716729"
+export PGA_32_DIR="$SCRATCH/pga-spgemm-62692860"
+export PGA_1G_DIR="$SCRATCH/pga-spgemm-62694424"
+cd "$HOME/pga-jobs/spgemm"
+sbatch --job-name=pga-human-4g --time=03:00:00 --time-min=02:15:00 10_human_bounded.sbatch 4294967296
+```
