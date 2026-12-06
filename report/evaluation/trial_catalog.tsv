@@ -64,7 +64,7 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62733093	.	measured	human_chr6	100	spgemm	bounded	16	128	8	1073741824	3	budget	yes	$SCRATCH/pga-eval-62733093	$SCRATCH/pga-eval-62733093/PASS	cross-kernel DistributedPanGA 62692860
 62733094	.	measured	human_chr6	100	spgemm	bounded	16	128	8	4294967296	2	scale_budget	yes	$SCRATCH/pga-eval-62733094	$SCRATCH/pga-eval-62733094/PASS	cross-kernel DistributedPanGA 62692860
 62733095	.	measured	human_chr6	100	spgemm	bounded	16	128	8	4294967296	3	scale_budget	yes	$SCRATCH/pga-eval-62733095	$SCRATCH/pga-eval-62733095/PASS	cross-kernel DistributedPanGA 62692860
-62733096	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733096	$SCRATCH/pga-eval-62733124/paf-match	cross-placement f50 exact comparison 62733124
+62733096	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733096	$SCRATCH/pga-eval-62733096/cross-verified	cross-placement exact comparison with 62739306
 62733097	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62733097	$SCRATCH/pga-eval-62733097/PASS	cross-kernel DistributedPanGA 62692860
 62733098	.	measured	yeast7	100	fastga	rma	2	8	4		2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-rma	$SCRATCH/pga-spgemm-62733098/yeast7/fastga-rma/PASS	pristine 178afcb via 62711840
 62733098	.	measured	yeast7	100	spgemm	rma	2	8	4		2	ablation	no	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-rma	$SCRATCH/pga-spgemm-62733098/yeast7/spgemm-rma/PASS	pristine 178afcb via 62711840
@@ -101,7 +101,7 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62733328	.	measured	human_chr6	100	spgemm	bounded	16	128	8	17179869184	3	budget	yes	$SCRATCH/pga-eval-62733328	$SCRATCH/pga-eval-62733328/PASS	cross-kernel DistributedPanGA 62692860
 62738439	.	plan	human_chr6	50	spgemm	bounded	8	64	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62738439	$SCRATCH/pga-eval-62738439/PLAN-PASS	placement-matched census
 62738440	.	plan	human_chr6	100	spgemm	bounded	8	64	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62738440	$SCRATCH/pga-eval-62738440/PLAN-PASS	placement-matched census
-62739306	.	measured	human_chr6	50	spgemm	bounded	8	64	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62739306	$SCRATCH/pga-eval-62739306/cross-verified	cross-placement candidate
+62739306	.	measured	human_chr6	50	spgemm	bounded	8	64	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62739306	$SCRATCH/pga-eval-62739306/cross-verified	cross-placement exact comparison with 62733096
 62739996	.	measured	human_chr6	100	spgemm	bounded	8	64	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62739996	$SCRATCH/pga-eval-62739996/PASS	cross-kernel DistributedPanGA 62692860
 62738493	fastga	measured	human_chr6	50	fastga	rma	16	128	8		1	human_f50_rma	no	$SCRATCH/pga-eval-62738493/fastga	$SCRATCH/pga-eval-62738493/fastga/PASS	cross-placement exact f50 62733124
 62738493	spgemm	measured	human_chr6	50	spgemm	rma	16	128	8		1	human_f50_rma	no	$SCRATCH/pga-eval-62738493/spgemm	$SCRATCH/pga-eval-62738493/spgemm/PASS	cross-placement exact f50 62733124
