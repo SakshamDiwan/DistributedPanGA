@@ -121,7 +121,7 @@ Every DistributedPanGA run produces the same alignments as the fixed FastGA:
 yeast7, primates4.chr6, primates14.chr6 and hsapiens90.chr6 at $f=10$ and
 hsapiens90.chr6 at $f=50$, from 8 to 512 ranks, compared as sorted PAF.
 At $f=100$ there is no FastGA reference for hsapiens90.chr6; there the
-output agrees across three of the four combinations of seed generator and storage mode (native and sparse materialized, sparse bounded); native bounded is pending
+output agrees across all four combinations of seed generator and storage mode
 (Section~\ref{sec:results:seeds}, Table~\ref{tab:seed-correct}).
 
 \framing{The matrix view offers a check for $f=100$ that needs no
@@ -329,7 +329,7 @@ identical directed seed counts on every input, for example 387,984,509 on
 yeast7 at $f=100$ and 893,784,806,949 on hsapiens90.chr6 at $f=100$. Every
 bounded run reproduced each producer's census total, and on the fixtures
 every producer range matched the native materialized run. At human
-$f=100$, the output agrees across three of the four combinations of seed generator and storage mode (native and sparse materialized, sparse bounded); native bounded is pending (Table~\ref{tab:human-f100}).
+$f=100$, the output agrees across all four combinations of seed generator and storage mode (Table~\ref{tab:human-f100}).
 
 \begin{table}[!htb]
 \caption{References for this section. Rows include duplicates. Pristine:
@@ -353,11 +353,9 @@ primates4 & 10 & corrected & 1,547,869 & both kernels, both storages \\
 primates14 & 10 & corrected & 4,578,682 & both kernels, bounded \\
 % 62739306, 62740797, 62740799, 62733096, 62766547, 62773952, 62733124, 62775548, 62776425
 hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
-% 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125
-hsapiens90.chr6 & 100 & distributed & 21,625,819 & three of four\textsuperscript{a} \\
+% 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125, 62782220
+hsapiens90.chr6 & 100 & distributed & 21,625,819 & both kernels, both storages \\
 \botrule
-\multicolumn{5}{@{}l@{}}{\footnotesize \textsuperscript{a}Native and sparse materialized, sparse bounded;}\\
-\multicolumn{5}{@{}l@{}}{\footnotesize native bounded pending (Batch B).}
 \end{tabular}
 \end{table}
 
@@ -454,6 +452,13 @@ per-rank cleanup time fell from 2,001.55 to 567.36\,s while mean worker
 service stayed near 1,970\,s, the same mechanism as on primates14. An
 8\,GB budget saved another 9.7\% for another 27.0\,GB per node.
 
+Native seeding also runs in bounded epochs at this size. With the same
+16 nodes, 4\,GB budget and 26 epochs, a single native bounded run
+(62782220) reproduced the same output in 3,816.72\,s at a 137.71\,GB node
+peak, 3.5\% slower than the sparse median with essentially the same
+memory. It used a different build (eaa144c) from the sparse bounded runs,
+so we do not attribute the small time difference to the kernel alone.
+
 Against the materialized sparse run on 32 nodes, bounded storage at
 4\,GB per rank took 30.3\% longer, peaked 67.8\% lower per node and used
 34.9\% fewer node-hours (16.39 against 25.16). The two configurations
@@ -464,7 +469,7 @@ this compares feasible configurations rather than isolating storage.
 \caption{hsapiens90.chr6, $f=100$, 128 ranks unless marked. Rows with
 three trials give medians. Red rows are pending. Producer: largest per-rank seed window. Builds: c685142 for the
 materialized rows, ecc6efd for the sparse bounded rows including the
-pending 32-node row, and eaa144c for the pending native bounded row.}\label{tab:human-f100}
+pending 32-node row, and eaa144c for the native bounded row.}\label{tab:human-f100}
 \small\setlength{\tabcolsep}{2pt}
 \begin{tabular}{@{}llrrrrrr@{}}
 \toprule
@@ -480,8 +485,8 @@ sparse & 1\,GB epochs & 16 & 3 & 5,113.83 & 114.25 & 0.97 & 22.73 \\
 sparse & 4\,GB epochs & 16 & 3 & 3,688.15 & 136.57 & 3.64 & 16.39 \\
 % 62733125
 sparse & 8\,GB epochs & 16 & 1 & 3,330.54 & 163.56 & 7.14 & 14.80 \\
-% Batch B, f100-16n-native (eaa144c): one trial
-native & 4\,GB epochs & 16 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+% 62782220 (Batch B, eaa144c): one trial
+native & 4\,GB epochs & 16 & 1 & 3,816.72 & 137.71 & 3.64 & 16.96 \\
 % Batch B, f100-32n-spgemm (ecc6efd, 256 ranks): three trials
 sparse & 4\,GB epochs & 32\textsuperscript{b} & 3 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 \midrule
@@ -491,8 +496,7 @@ sparse & 4\,GB epochs & 32\textsuperscript{b} & 3 & \textcolor{red}{TBD} & \text
 \end{table}
 
 \todo[R5]{Add the 32-node bounded runs (Batch B, three trials) to give
-$f=100$ a second node count, and one native bounded run on 16 nodes to
-fill the missing row of Table~\ref{tab:seed-correct}.}
+$f=100$ a second node count.}
 
 \paragraph{Human chromosome 6 at $f=50$.} With the sparse product and
 4\,GB epochs at eight ranks per node, each placement needs only two
@@ -524,6 +528,4 @@ Nodes & Ranks & Trials & Wall (s) & Speedup & Efficiency & Node GB \\
 \todo[R5]{Figure (after Batches A and B): wall time against nodes, log
 scale, for $f=50$ (8, 16, 32 nodes) and $f=100$ (16, 32 nodes), sparse
 product with 4\,GB epochs, medians with min--max bars and an ideal-scaling
-line. Add one sentence on $f=100$ efficiency from 16 to 32 nodes, and
-whether native bounded seeding at 16 nodes matches the sparse run's
-output and how its time and memory compare.}
+line. Add one sentence on $f=100$ efficiency from 16 to 32 nodes.}

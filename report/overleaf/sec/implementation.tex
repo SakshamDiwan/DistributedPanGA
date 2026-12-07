@@ -267,8 +267,7 @@ rows, is byte-identical to the reference (\texttt{LC\_ALL=C} sort). Exit
 status alone is not sufficient. Where no standalone reference exists, as
 for human chromosome 6 at $f=100$, the reference is the distributed output,
 and we require agreement across every combination of kernel and storage
-mode that has run at that size: native and sparse materialized and sparse
-bounded so far, with native bounded pending. Each
+mode: native and sparse materialized, and native and sparse bounded. Each
 bounded run must also reproduce the census seed count of every producer
 and the planned per-epoch byte counts. The fixture runs additionally
 compared all published producer ranges, after removing the epoch offset,
