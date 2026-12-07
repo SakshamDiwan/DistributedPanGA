@@ -368,7 +368,11 @@ on the same placement. The sparse product cut kernel time by 1.25 to
 less than the variation between runs, and on yeast7 at $f=50$ and $f=100$
 it went up. On hsapiens90.chr6 at $f=100$ the sparse product saved 480\,s
 of kernel time on the slowest rank and the whole pipeline finished
-14.4\% sooner, at the same node peak (424.00 against 425.34\,GB).
+14.4\% sooner, at the same node peak (424.00 against 425.34\,GB). At
+$f=50$ the kernel hardly matters: on 16 nodes the sparse product counted
+each rank's seeds in 0.6\,s and the whole merge stage took 2.2\,s of a
+505\,s run (job 62766547), so we compare the kernels at human scale only
+at $f=100$, where seed generation is a visible share of the run.
 
 \begin{table}[!htb]
 \caption{Native merge against the sparse product, one trial each, same
