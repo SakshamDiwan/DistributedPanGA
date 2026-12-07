@@ -132,6 +132,36 @@ occurrence, so the factors take at most $n+24m\le 25n$ bytes per rank,
 apart from allocator overhead. A rejected high-frequency interval is
 scanned once per depth and stores nothing.
 
+Algorithm~\ref{alg:spgemm} summarizes the product.
+
+\begin{algorithm}[t]
+\caption{Sparse seed product on one rank. The same factors serve the
+counting pass (pass $=$ count) and the fill pass (pass $=$ fill).}
+\label{alg:spgemm}
+\small
+\begin{algorithmic}[1]
+\Require sorted occurrences $x_0,\dots,x_{n-1}$ with adjacent LCPs $\ell_i$;
+  cutoff $f$; per-task counts $c$ or cursors $p$
+\ForAll{groups $G$ of occurrences sharing 12 bases, $|G|>1$}
+  \ForAll{$i \in G$}
+    \State $d_i \gets \max(\ell_i, \ell_{i+1})$ \Comment{neighbours outside $G$ count as 0}
+    \State $I_i \gets$ run of occurrences sharing the first $d_i$ bases of $x_i$
+    \If{$|I_i| < f$} \Comment{counted before masking}
+      \State $L_i \gets d_i$; add run $I_i$ to $R^{\mathsf T}$ at depth $d_i$ (once per column)
+    \EndIf
+  \EndFor
+\EndFor
+\ForAll{$i$ with $L_i = d > 0$ and $i$ eligible at depth $d$}
+  \ForAll{$j \in I_i$, $j \neq i$, $j$ eligible at depth $d$}
+    \State $t \gets$ task of (contig of $x_i$, contig of $x_j$, strands)
+    \If{pass $=$ count} $c_t \gets c_t + 1$
+    \Else\ write seed $(x_i, x_j, d)$ at $p_t$; $p_t \gets p_t + 1$
+    \EndIf
+  \EndFor
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
 The product runs in two passes over the same factors. The symbolic pass
 increments dense per-task counts; a task is one contig pair and strand
 combination (Section~\ref{sec:alg:alignment}). Prefix sums of these counts
@@ -158,7 +188,7 @@ exactly to its local seed count and keeps it until alignment is done
 349.27\,GB of producer data on one node at 32 nodes with four ranks per
 node.
 
-\paragraph{Bounded producer epochs.} With a per-rank budget $B$
+\paragraph{Bounded producer epochs.} Algorithm~\ref{alg:epochs} summarizes them. With a per-rank budget $B$
 (\texttt{PGA\_SEED\_EPOCH\_BYTES}), the pipeline instead regenerates seeds
 in a sequence of epochs, and each producer window holds at most $B$ bytes.
 \begin{enumerate}
@@ -189,6 +219,29 @@ synchronized between epochs, so idle ranks cannot take items from the
 next epoch. The shared genome and the alignment output persist across
 epochs, followed by one final sort and merge.
 \end{enumerate}
+
+\begin{algorithm}[t]
+\caption{Bounded producer epochs with per-rank seed budget $B$.}
+\label{alg:epochs}
+\small
+\begin{algorithmic}[1]
+\State build the anchor index of accepted rows; release the adapter prefix table
+\State count seeds per diagonal band for every task; sum at owner ranks; cap at 30
+\State derive task costs, items, giant tasks and halos as in the materialized path
+\State pack whole scheduler units, in task order, into epochs $E_1,\dots,E_k$
+  so that no producer exceeds $B$ bytes in any epoch
+\For{$e = 1,\dots,k$}
+  \State expand the indexed anchors overlapping $E_e$ into this rank's window
+  \State check every task slice ends at its counted offset
+  \State publish the queue of $E_e$; claim items atomically, read their
+    seeds with \texttt{MPI\_Get}, align
+  \State finish and clean up every giant task of $E_e$
+  \State synchronize claims; release the window
+\EndFor
+\State sort and merge the alignments once; write PAF
+\end{algorithmic}
+\end{algorithm}
+
 The budget bounds producer storage only. Worker buffers, owner exchange
 space and raw alignments have their own limits. A worker item larger than
 its own budget fails explicitly rather than being cut, since cutting a band
