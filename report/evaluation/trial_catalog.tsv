@@ -111,3 +111,13 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62738496	spgemm	measured	human_chr6	50	spgemm	rma	16	128	8		3	human_f50_rma	no	$SCRATCH/pga-eval-62738496/spgemm	$SCRATCH/pga-eval-62738496/spgemm/PASS	cross-placement exact f50 62733124
 62740797	.	measured	human_chr6	50	spgemm	bounded	8	64	8	4294967296	2	scale	yes	$SCRATCH/pga-eval-62740797	$SCRATCH/pga-eval-62740797/PASS	cross-placement exact f50 62733124
 62740799	.	measured	human_chr6	50	spgemm	bounded	8	64	8	4294967296	3	scale	yes	$SCRATCH/pga-eval-62740799	$SCRATCH/pga-eval-62740799/PASS	cross-placement exact f50 62733124
+62766547	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	2	scale	yes	$SCRATCH/pga-eval-62766547	$SCRATCH/pga-eval-62766547/PASS	exact comparison with DistributedPanGA 62733096
+62773952	.	measured	human_chr6	50	spgemm	bounded	16	128	8	4294967296	3	scale	yes	$SCRATCH/pga-eval-62773952	$SCRATCH/pga-eval-62773952/PASS	exact comparison with DistributedPanGA 62733096
+62775548	.	measured	human_chr6	50	spgemm	bounded	32	256	8	4294967296	2	scale	yes	$SCRATCH/pga-eval-62775548	$SCRATCH/pga-eval-62775548/PASS	exact comparison with DistributedPanGA 62733096
+62776425	.	measured	human_chr6	50	spgemm	bounded	32	256	8	4294967296	3	scale	yes	$SCRATCH/pga-eval-62776425	$SCRATCH/pga-eval-62776425/PASS	exact comparison with DistributedPanGA 62733096
+62781665	.	plan	human_chr6	100	fastga	bounded	16	128	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62781665	$SCRATCH/pga-eval-62781665/PLAN-PASS	placement-matched census
+62782220	.	measured	human_chr6	100	fastga	bounded	16	128	8	4294967296	1	native_bounded	yes	$SCRATCH/pga-eval-62782220	$SCRATCH/pga-eval-62782220/PASS	cross-kernel DistributedPanGA 62692860
+62802156	.	plan	human_chr6	100	spgemm	bounded	32	256	8	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62802156	$SCRATCH/pga-eval-62802156/PLAN-PASS	placement-matched census
+62814256	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	1	scale	yes	$SCRATCH/pga-eval-62814256	$SCRATCH/pga-eval-62814256/PASS	cross-kernel DistributedPanGA 62692860
+62820729	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	2	scale	yes	$SCRATCH/pga-eval-62820729	$SCRATCH/pga-eval-62820729/PASS	cross-kernel DistributedPanGA 62692860
+62838184	.	measured	human_chr6	100	spgemm	bounded	32	256	8	4294967296	3	scale	yes	$SCRATCH/pga-eval-62838184	$SCRATCH/pga-eval-62838184/PASS	cross-kernel DistributedPanGA 62692860
