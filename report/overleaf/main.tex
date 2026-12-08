@@ -26,6 +26,8 @@ Computing, Networking, Storage, and Analysis}{November 14--19, 2027}{Denver, CO,
 
 %% The tables were written for the Springer class.
 \newcommand{\botrule}{\bottomrule}
+%% System name; the repository is still called DistributedPanGA.
+\newcommand{\sys}{\textsc{Giglio}}
 
 \newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
 
@@ -133,7 +135,7 @@ Computing, Networking, Storage, and Analysis}{November 14--19, 2027}{Denver, CO,
 Aligning all haplotypes of a pangenome against each other with
 FastGA takes one scan of a single sorted $k$-mer table~\cite{fastga,garrison},
 but FastGA runs on one node, so its running time is bounded by that node's
-cores, and the inputs it can handle by that node's memory. DistributedPanGA spreads FastGA's index, seed generation
+cores, and the inputs it can handle by that node's memory. \sys{} spreads FastGA's index, seed generation
 and alignment across MPI ranks, keeps FastGA's alignment code, and
 reproduces FastGA's output exactly. Alignment work is estimated per task
 from how its seeds spread along the diagonal, handed out through a dynamic
@@ -142,7 +144,7 @@ single alignment. On yeast, primate and human pangenomes every run, from 8
 to 512 ranks, produces the same alignments as FastGA (with one FastGA bug
 fixed), and the slowest rank's aligning time is at most 1.05 times the
 average. On 90 human
-chromosome-6 haplotypes with frequency cutoff $f=50$, DistributedPanGA
+chromosome-6 haplotypes with frequency cutoff $f=50$, \sys{}
 finishes in 3.4 minutes on 32 nodes, against 4 hours 7 minutes for FastGA on
 one node; at $f=100$, where FastGA runs out of memory on one node, it
 finishes in 21 minutes on 32 nodes.

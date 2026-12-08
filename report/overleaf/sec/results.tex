@@ -29,7 +29,7 @@ itself a point of contrast with other sparse-product workloads.}
 primate and human sets are chromosome~6 assemblies from the PGGB benchmark
 collection~\cite{pggbdata}. Contigs are the GDB's gap-free sequences.
 Alignments are those of the bug-fixed FastGA at the default $f=10$, which
-every DistributedPanGA run reproduces. Aligned bases are the summed lengths
+every \sys{} run reproduces. Aligned bases are the summed lengths
 of these alignments (PAF block length); one input base is counted once for
 every alignment it is part of.}\label{tab:datasets}
 \begin{tabular}{@{}lrrrrr@{}}
@@ -45,7 +45,7 @@ hsapiens90.chr6 & 15.51\,Gbp & 1,410 & 1,422 & 1,375,292 & 642.7\,Gbp \\
 \end{table*}
 
 \begin{table*}[!t]
-\caption{DistributedPanGA time per stage, in seconds, at $f=10$. ``Seed
+\caption{\sys{} time per stage, in seconds, at $f=10$. ``Seed
 counting'' is the first merge pass; ``Alignment'' covers writing the seeds,
 planning, aligning, joining split tasks and PAF output. Each stage is its
 slowest rank's time; ``Total'' is their sum. ``Slowest/avg.'' is the slowest
@@ -66,9 +66,9 @@ hsapiens90.chr6 & 32 & 512 & 3.30 & 7.76 & 0.55 & 25.74 & 37.35 & 1.04 \\
 
 \subsection{Experimental setup}\label{sec:results:setup}
 
-We ran DistributedPanGA and FastGA on the four pangenomes in
+We ran \sys{} and FastGA on the four pangenomes in
 Table~\ref{tab:datasets} and compared their output and their running time.
-DistributedPanGA ran on one to 32 nodes; FastGA, which uses threads on a
+\sys{} ran on one to 32 nodes; FastGA, which uses threads on a
 single machine, ran on one node. All runs used dedicated CPU nodes on
 Perlmutter, each with 128 cores and 512\,GB of memory, of which about
 504\,GB is available to programs. We write GB for $2^{30}$ bytes and TB for
@@ -102,7 +102,7 @@ We report the time of each of four stages and their sum, the total time:
 extraction; the distributed sort; seed counting (the first pass of the
 merge); and the alignment stage, which covers writing the seeds, planning,
 aligning, joining split tasks and PAF output. Each stage's time is its
-slowest rank's. The DistributedPanGA rows in this section are single runs
+slowest rank's. The \sys{} rows in this section are single runs
 of the current version.
 
 \todo[R2]{Every row in this section is now a single run. Run each configuration three
@@ -123,7 +123,7 @@ start from the same GDB.
 
 \subsection{Correctness}\label{sec:results:correct}
 
-Every DistributedPanGA run produces the same alignments as the fixed FastGA:
+Every \sys{} run produces the same alignments as the fixed FastGA:
 yeast7, primates4.chr6, primates14.chr6 and hsapiens90.chr6 at $f=10$ and
 hsapiens90.chr6 at $f=50$, from 8 to 512 ranks, compared as sorted PAF.
 At $f=100$ there is no FastGA reference for hsapiens90.chr6; there the
@@ -139,7 +139,7 @@ dynamic queue.}
 
 The earlier report of one missing alignment in the 64-rank human run was
 this FastGA bug: released FastGA's output depends on the order in which it
-processes tasks, and DistributedPanGA processes them in a different order.
+processes tasks, and \sys{} processes them in a different order.
 
 \yifan[R1]{Missing one alignment in the rank-64 case is weird. It makes me feel
 there may be a race or something that could also affect the rank-4 runs.}
@@ -222,7 +222,7 @@ hsapiens90.chr6 & 32 & 400.39 & 1,330.71 & 5.83 & 1,736.93 \\
 \end{tabular}
 \end{table}
 
-With the same number of cores on one node, DistributedPanGA is
+With the same number of cores on one node, \sys{} is
 1.6$\times$ faster than FastGA on yeast7 (8 cores: 10.65\,s against
 17.55\,s) and 2.4$\times$ on primates4.chr6 (16 cores: 62.53\,s against
 149.42\,s). With 64 ranks on four nodes it is 5.6$\times$ faster than
@@ -244,7 +244,7 @@ makes both tools much slower.
 
 \paragraph{$f=50$.} The fixed FastGA takes 4 hours 7 minutes (14,812\,s) with
 32 threads on one node, peaks at 34.1\,GB, and produces 7,652,088
-alignments, which DistributedPanGA reproduces at every rank count.
+alignments, which \sys{} reproduces at every rank count.
 Table~\ref{tab:f50} gives its strong scaling from 4 to 32 nodes. At 64
 ranks the previous version took 1,189.0\,s in the alignment stage and the
 current one 987.5\,s, on the same nodes. A later build, which sizes the
@@ -278,10 +278,10 @@ estimate, about 12\,s) become a large part of a stage whose aligning takes
 only. Add one and two nodes if memory allows, 64 nodes, total times, and
 the same series at $f=100$ from the smallest node count that fits.}
 
-\paragraph{$f=100$.} DistributedPanGA stores $894\times10^9$ seed records
+\paragraph{$f=100$.} \sys{} stores $894\times10^9$ seed records
 (both orientations of each seed pair), 10.6\,TB.
 FastGA reached 475\,GB on a 512\,GB node and was killed after 17 minutes,
-while loading the first of its seed parts. DistributedPanGA finishes on 32
+while loading the first of its seed parts. \sys{} finishes on 32
 nodes (512 ranks) in 1,278.5\,s (21.3 minutes) and produces 21,625,819
 alignments. Extraction takes 3.30\,s, the sort 7.74\,s, seed counting
 47.94\,s and the alignment stage 1,235.96\,s, and the slowest rank aligns
@@ -652,7 +652,7 @@ nodes efficiency is 85\%. Runs at the same placement varied by at most
 1.0\% in wall time (503.87--508.96\,s at 16 nodes, 278.66--279.06\,s at
 32), and all nine matched the same 7,652,088-row output. FastGA took
 14,812\,s on one node for the same output (Section~\ref{sec:results:human}),
-4.11 node-hours. On 8 nodes DistributedPanGA was 15.5$\times$ faster and
+4.11 node-hours. On 8 nodes \sys{} was 15.5$\times$ faster and
 used 2.12 node-hours, about half; on 32 nodes it was 53$\times$ faster at
 2.48 node-hours.
 

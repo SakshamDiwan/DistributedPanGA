@@ -37,9 +37,9 @@ promote it from the discussion to a result.}
 
 Both tools run FastGA's alignment code and take about the same time on one
 core (previous version: 79.97\,s against 81.57\,s on yeast7). With the same
-cores on one node, DistributedPanGA is 1.6--2.4$\times$ faster
+cores on one node, \sys{} is 1.6--2.4$\times$ faster
 (Section~\ref{sec:results:fastga}). FastGA is a single-node, multithreaded
-tool; DistributedPanGA splits the same work across processes and nodes and
+tool; \sys{} splits the same work across processes and nodes and
 balances it by estimated cost. We have not yet profiled where the
 single-node difference comes from.
 
@@ -69,7 +69,7 @@ At the default cutoff $f=10$, FastGA handles hsapiens90.chr6 on one node in
 under half an hour, so distribution only shortens the run. The cutoff
 changes that. At $f=50$ FastGA needs 4 hours 7 minutes, and at $f=100$ the
 input produces 10.6\,TB of seeds and FastGA runs out of memory on a
-512\,GB node; DistributedPanGA finishes both on 32 nodes, in 3.4 and 21
+512\,GB node; \sys{} finishes both on 32 nodes, in 3.4 and 21
 minutes (Section~\ref{sec:results:human}).\todo[R1]{The 3.4- and
 21-minute runtimes are uncertified 512-rank runs; confirm before
 submission.} With bounded seed epochs it
@@ -87,7 +87,7 @@ of $H$ haplotypes needs and why.}
 
 The speed and the scale cost memory. The \texttt{FastGA} step peaks at
 14.4\,GB at $f=10$ and 34.1\,GB at $f=50$ on hsapiens90.chr6.
-With every seed in memory at once, DistributedPanGA needs about 32 nodes
+With every seed in memory at once, \sys{} needs about 32 nodes
 at $f=100$, and about 75\% of the fullest node's memory is seeds
 (Section~\ref{sec:impl:o4}). Bounded epochs remove this requirement: at
 4\,GB of seeds per rank the same run fits on 16 nodes with a 137\,GB
@@ -140,7 +140,7 @@ future work.}
 \item \textbf{Frequency cutoff.} The cutoff $f$ drops $k$-mers that occur
   $f$ or more times, such as those shared by $f$ or more haplotypes. On
   hsapiens90.chr6, raising it from 10 to 50 and 100 raises the seed records
-  DistributedPanGA stores (both orientations of each pair, twice FastGA's
+  \sys{} stores (both orientations of each pair, twice FastGA's
   count) from $0.28\times10^9$ to $11.2\times10^9$ and $894\times10^9$, the
   alignments from 1.38 to 7.65 and 21.6 million, and the aligned bases from
   642.7 to 1,785 and 2,451\,Gbp. How do running time,
