@@ -31,6 +31,29 @@ with \texttt{\textbackslash roadmapfalse}. Abstract due 25 Mar 2027, paper
 carry the step they belong to (R1--R7); green boxes mark the ideas of
 novelty (N1--N7).\par}
 
+\subsection*{Updates, 8 Dec 2026}
+
+\begin{itemize}
+\item \textbf{TODO audit.} Completed and superseded boxes are archived in
+  \texttt{resolved-todos.md} (R1: the 64-rank missing alignment and Yifan's
+  race question; R4: the length-product map). Partly done boxes now list
+  only the remaining work.
+\item \textbf{R2 partly done.} Section~\ref{sec:results:seeds} reports
+  medians of three for its repeated configurations (spread at most
+  1.0\%). Left: repetitions for Sections~\ref{sec:results:balance}
+  to~\ref{sec:results:human}, and the FastGA baseline.
+\item \textbf{R3 partly done.} Bounded seed epochs cap seed memory per rank
+  with a planned memory model that never underestimated the measured peak;
+  $f=100$ runs on 16 nodes at eight ranks per node with a 137\,GiB node
+  peak. Left: as on 2 Dec.
+\item \textbf{R5 partly done.} $f=50$ total-time strong scaling from 8 to
+  32 nodes, medians of three (Table~\ref{tab:f50-bounded}). A 16-ranks-per-node
+  $f=100$ grid (native and sparse, bounded at 8, 16 and 32 nodes,
+  materialized at 32) is queued (Table~\ref{tab:human16}); Saksham agreed
+  that its native materialized run replaces the uncertified 21-minute
+  figure. No result from it is assumed.
+\end{itemize}
+
 \subsection*{Updates, 2 Dec 2026}
 
 \smallskip\noindent\textbf{Steps.}

@@ -164,10 +164,18 @@ FastGA's output exactly'' and ``every run, from 8 to 512 ranks, produces
 the same alignments as FastGA'': there is no FastGA reference at human
 $f=100$, where correctness rests on agreement across both kernels and both
 storage modes (Table~\ref{tab:seed-correct}), and primates use the
-corrected rather than pristine FastGA. (2) The 3.4- and 21-minute 512-rank
-runtimes are not yet certified (Section~\ref{sec:results:human}).
-(3) Consider adding the bounded result: $f=100$ on 16 nodes in 61 minutes,
-or on 32 nodes in 34 minutes.}
+corrected rather than pristine FastGA. (2) The 21-minute $f=100$ figure is
+to be replaced by the native materialized 32-node, 16-rank run of
+Table~\ref{tab:human16} once it passes (agreed with Saksham, 8 December);
+the 3.4-minute $f=50$ figure is still uncertified. (3) Consider adding the
+bounded result once Table~\ref{tab:human16} is filled.}
+
+\reviewnote{todoc}{RESOLVED}{Completed and superseded TODOs, and coauthor
+notes whose resolution is established, are archived with their original
+wording, roadmap tag, resolution and evidence in
+\texttt{report/overleaf/resolved-todos.md}
+(\href{https://github.com/SakshamDiwan/DistributedPanGA/blob/report/overleaf-results/report/overleaf/resolved-todos.md}{on
+GitHub}). Every box still in the text is open work.}
 
 \ifroadmap\input{roadmap}\fi
 
