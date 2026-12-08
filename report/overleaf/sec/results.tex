@@ -327,8 +327,8 @@ Section~\ref{sec:disc:small}.}
 \todo[R5]{Revamp of this section, remaining work. The tables are
 restructured (8 December); what is left: fill Tables~\ref{tab:human16}
 and~\ref{tab:human-stages} and Figures~\ref{fig:tradeoff}
-and~\ref{fig:scaling} when the queued runs (Slurm 62883070, 62882562,
-62882563) pass, with no claim or multiple chosen before then. Suggestions
+and~\ref{fig:scaling} when the queued runs (Slurm 62894191 and 62893980;
+16 nodes done) pass, with no claim or multiple chosen before then. Suggestions
 for the coauthors' tables, still open: merge Tables~\ref{tab:pipeline}
 and~\ref{tab:previous}; keep one of Table~\ref{tab:f50} (16 ranks per
 node, older build, single runs) and Table~\ref{tab:f50-bounded} (eight
@@ -346,7 +346,8 @@ is a single trial, a row with three is their median. Wall time is the
 whole pipeline, from MPI launch through the final PAF conversion. Peak
 node memory is the largest one-second sample of used memory on any node,
 including the operating system. Producer storage is the largest seed
-window on any rank. Node-hours are wall time times nodes.
+window on any rank. Node-hours, used in the text, are nodes times wall
+time, which is what the allocation is charged.
 
 \paragraph{Correctness.} Table~\ref{tab:seed-correct} lists the reference
 for each input. Every run in this section matched its reference byte for
@@ -382,8 +383,8 @@ primates14 & 10 & corrected & 4,578,682 & both kernels, bounded \\
 hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
 % 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125, 62782220, 62814256, 62820729, 62838184
 hsapiens90.chr6 & 100 & distributed & 21,625,819 & both kernels, both storages \\
-% queued: 62883070, 62882562, 62882563
-hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node grid: \textcolor{red}{TBD} \\
+% 62882562 (w16s-run, w16n-run); queued: 62893980, 62894191
+hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 16 nodes; 8, 32 \textcolor{red}{TBD} \\
 \botrule
 \end{tabular}
 \end{table}
@@ -399,37 +400,48 @@ this density is predicted to peak near 466\,GiB per node against a job
 limit of 476\,GiB, so those two runs are admitted by a gate calibrated on
 measured peaks, which requires at least 8\,GiB of predicted headroom.
 
-\todo[R1]{Results pending (queued 8 December). Before filling
-Table~\ref{tab:human16}: confirm from each run's \texttt{configuration},
-\texttt{binary.sha256} and \texttt{placement} that every native/sparse pair
-and every bounded/materialized pair shares the executable, placement and
-runtime settings, and footnote any difference. Then report what the runs
-show, including the comparison Saksham asked for (bounded on 16 nodes
-against materialized on 32 nodes, time and node-hours), and only then
-update the abstract and introduction. If a materialized run fails the
-memory gate, say so here.}
+On 16 nodes both kernels ran the planned 14 epochs and reproduced the
+reference output. The sparse product took 39.9 minutes and the native merge
+41.0 minutes; the fullest node peaked at 206.28 and 203.99\,GiB, 92.80 and
+95.09\,GiB below the 299.08\,GiB model. The two runs share the executable,
+the CPU binding (16 ranks of eight cores per node) and every runtime setting
+except the seed kernel. For comparison, the same 256 ranks at eight per node
+on 32 nodes took a median of 34.2 minutes with the sparse product
+(Table~\ref{tab:human-earlier}, build ecc6efd).
+
+\todo[R1]{Results partly in (8 December). Done: 16 nodes, both kernels
+(wave 62882562); settings checked from \texttt{configuration},
+\texttt{binary.sha256} and \texttt{placement}. Pending: 8 nodes (wave
+62893980, a redo: the first attempt, 62882563, stopped making progress
+after its sparse run and was cancelled, so that run's output was never
+checked) and 32 nodes, bounded and materialized (wave 62894191). For each,
+run the same settings check and footnote any difference. Then report the
+comparison Saksham asked for (bounded on 16 nodes against materialized on
+32 nodes, time and node-hours), and only then update the abstract and
+introduction. If a materialized run fails the memory gate, say so here.}
 
 \begin{table*}[!t]
 \caption{hsapiens90.chr6 at $f=100$ with 16 ranks per node: native and
 sparse seed generation, bounded (4\,GiB per rank) and materialized
-storage. One run per cell, one executable (eaa144c). Wall time in minutes;
-peak is the fullest node's; model is the planned node memory used for
+storage. One run per cell, one executable (eaa144c); within a row the two
+kernels share placement and settings. Wall time in minutes; peak is the
+fullest node's; model is the planned node memory used for
 admission.}\label{tab:human16}
-\small\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
 \toprule
-& & & & & & \multicolumn{3}{c}{Native} & \multicolumn{3}{c}{Sparse} \\
-\cmidrule(lr){7-9}\cmidrule(l){10-12}
-Storage & Nodes & Ranks & Runs & Epochs & Model GiB & Wall (min) & Peak GiB & Node-h & Wall (min) & Peak GiB & Node-h \\
+& & & & & & \multicolumn{2}{c}{Native} & \multicolumn{2}{c}{Sparse} \\
+\cmidrule(lr){7-8}\cmidrule(l){9-10}
+Storage & Nodes & Ranks & Runs & Epochs & Model GiB & Wall (min) & Peak GiB & Wall (min) & Peak GiB \\
 \midrule
-% wave 62882563 (steps w8s-plan, w8s-run, w8n-plan, w8n-run)
-bounded & 8 & 128 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-% wave 62882562 (steps w16s-plan, w16s-run, w16n-plan, w16n-run)
-bounded & 16 & 256 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-% wave 62883070 (steps w32-census, w32s-plan, w32s-run, w32n-plan, w32n-run)
-bounded & 32 & 512 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-% wave 62883070 (steps w32n-rma, w32s-rma; calibrated gate, gate.json)
-materialized & 32 & 512 & 1 & -- & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+% wave 62893980 (redo of 62882563; steps w8s-plan, w8s-run, w8n-plan, w8n-run)
+bounded & 8 & 128 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+% wave 62882562 (steps w16s-plan, w16s-run, w16n-plan, w16n-run); seconds 2,458.73 native, 2,391.02 sparse
+bounded & 16 & 256 & 1 & 14 & 299.08 & 41.0 & 203.99 & 39.9 & 206.28 \\
+% wave 62894191 (replaces 62883070; steps w32-census, w32s-plan, w32s-run, w32n-plan, w32n-run)
+bounded & 32 & 512 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+% wave 62894191 (steps w32n-rma, w32s-rma; calibrated gate, gate.json)
+materialized & 32 & 512 & 1 & -- & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 \botrule
 \end{tabular}
 \end{table*}
@@ -466,7 +478,7 @@ Kernel & sparse & sparse & sparse & native & sparse & native & sparse & native &
 Storage & mat. & 1\,GiB & 4\,GiB & 4\,GiB & 4\,GiB & mat. & mat. & 4\,GiB & 4\,GiB \\
 Nodes $\times$ ranks/node & 32$\times$4 & 16$\times$8 & 16$\times$8 & 16$\times$8 & 32$\times$8 & 32$\times$16 & 32$\times$16 & 32$\times$16 & 32$\times$16 \\
 \midrule
-% 62692860, 62694424, 62723776, 62782220, 62820729 (median of 62814256/62820729/62838184; epoch_stages.py); then wave 62883070
+% 62692860, 62694424, 62723776, 62782220, 62820729 (median of 62814256/62820729/62838184; epoch_stages.py); then wave 62894191
 Global planning & -- & 236.44 & 254.94 & 234.96 & 122.77 & -- & -- & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 Seed counting & 44.87 & 46.52 & 46.07 & 161.49 & 23.49 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 Fill & 366.47 & 357.25 & 363.24 & 340.89 & 170.10 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
@@ -529,24 +541,24 @@ planned node memory used for admission, and its margin over the measured
 peak (bounded runs only). Placement is nodes $\times$ ranks per node. Builds
 differ between rows.}\label{tab:human-earlier}
 \small\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}llrrrrrrrrrrl@{}}
+\begin{tabular}{@{}llrrrrrrrrrl@{}}
 \toprule
-Kernel & Storage & Placement & Runs & Epochs & Wall (min) & Peak GiB & Payload GiB & Model GiB & Margin GiB & Producer GiB & Node-h & Build \\
+Kernel & Storage & Placement & Runs & Epochs & Wall (min) & Peak GiB & Payload GiB & Model GiB & Margin GiB & Producer GiB & Build \\
 \midrule
 % 62692861
-native & materialized & 32$\times$4 & 1 & -- & 55.1 & 425.34 & -- & -- & -- & 89.38 & 29.40 & c685142 \\
+native & materialized & 32$\times$4 & 1 & -- & 55.1 & 425.34 & -- & -- & -- & 89.38 & c685142 \\
 % 62692860
-sparse & materialized & 32$\times$4 & 1 & -- & 47.2 & 424.00 & -- & -- & -- & 89.38 & 25.16 & c685142 \\
+sparse & materialized & 32$\times$4 & 1 & -- & 47.2 & 424.00 & -- & -- & -- & 89.38 & c685142 \\
 % 62694424, 62733092, 62733093; plan 62693841
-sparse & 1\,GiB epochs & 16$\times$8 & 3 & 102 & 85.2 & 114.25 & 7.30 & 179.96 & 65.71 & 0.97 & 22.73 & ecc6efd \\
+sparse & 1\,GiB epochs & 16$\times$8 & 3 & 102 & 85.2 & 114.25 & 7.30 & 179.96 & 65.71 & 0.97 & ecc6efd \\
 % 62723776, 62733094, 62733095; plan 62716729
-sparse & 4\,GiB epochs & 16$\times$8 & 3 & 26 & 61.5 & 136.57 & 27.86 & 203.96 & 67.39 & 3.64 & 16.39 & ecc6efd \\
+sparse & 4\,GiB epochs & 16$\times$8 & 3 & 26 & 61.5 & 136.57 & 27.86 & 203.96 & 67.39 & 3.64 & ecc6efd \\
 % 62733125; plan 62733078
-sparse & 8\,GiB epochs & 16$\times$8 & 1 & 13 & 55.5 & 163.56 & 55.01 & 235.96 & 72.40 & 7.14 & 14.80 & ecc6efd \\
+sparse & 8\,GiB epochs & 16$\times$8 & 1 & 13 & 55.5 & 163.56 & 55.01 & 235.96 & 72.40 & 7.14 & ecc6efd \\
 % 62782220; plan 62781665
-native & 4\,GiB epochs & 16$\times$8 & 1 & 26 & 63.6 & 137.71 & 27.86 & 203.96 & 66.25 & 3.64 & 16.96 & eaa144c \\
+native & 4\,GiB epochs & 16$\times$8 & 1 & 26 & 63.6 & 137.71 & 27.86 & 203.96 & 66.25 & 3.64 & eaa144c \\
 % 62814256, 62820729, 62838184; plan 62802156
-sparse & 4\,GiB epochs & 32$\times$8 & 3 & 14 & 34.2 & 122.74 & 26.92 & 185.69 & 62.95 & 3.55 & 18.23 & ecc6efd \\
+sparse & 4\,GiB epochs & 32$\times$8 & 3 & 14 & 34.2 & 122.74 & 26.92 & 185.69 & 62.95 & 3.55 & ecc6efd \\
 \botrule
 \end{tabular}
 \end{table*}
