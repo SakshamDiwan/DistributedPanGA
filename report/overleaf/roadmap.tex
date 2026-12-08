@@ -38,7 +38,7 @@ novelty (N1--N7).\par}
 \item \textbf{R1 done.} The missing alignment was a bug in FastGA: a value
   left over from one alignment could change the next, so FastGA's output
   depended on the order of its tasks. With a one-line fix to FastGA, every
-  DistributedPanGA run from 8 to 512 ranks matches FastGA: as sorted PAF on
+  \sys{} run from 8 to 512 ranks matches FastGA: as sorted PAF on
   all datasets ($f=10$ and $f=50$), and down to FastGA's stored alignment
   paths (trace points) on yeast7, primates4.chr6, primates14.chr6 and
   hsapiens90.chr6 at $f=10$. Left: report the bug upstream(discuss) and merge our fix.
@@ -54,7 +54,7 @@ novelty (N1--N7).\par}
   overhead where possible, the sort questions.
 \item \textbf{R5a partly done.} hsapiens90.chr6 at $f=100$ runs FastGA out of
   memory on one node (10.6\,TB of seeds); at $f=50$ FastGA takes 4 hours 7
-  minutes. DistributedPanGA finishes $f=100$ in 21 minutes and $f=50$ in 3.4
+  minutes. \sys{} finishes $f=100$ in 21 minutes and $f=50$ in 3.4
   minutes on 32 nodes. Left: the $f=H$, $2H$ sweep, haplotype counts, whole
   genomes.
 \item \textbf{R5 partly done.} hsapiens90.chr6 at $f=50$ from 4 to 32 nodes
@@ -73,7 +73,7 @@ backed by one table or figure. The thresholds are suggestions.
 \item \textbf{Exact.} Output is byte-identical to FastGA at every rank
   count tested, on every input, with the missing alignment explained.
 \item \textbf{Needed.} There is a realistic input where single-node FastGA
-  runs out of memory or takes hours, and DistributedPanGA finishes it on
+  runs out of memory or takes hours, and \sys{} finishes it on
   16 to 64 nodes.
 \item \textbf{Scales.} Strong scaling keeps at least 60\% efficiency from
   1 to 32 nodes, with the slowest rank within 1.2$\times$ of the average.
@@ -129,7 +129,7 @@ backed by one table or figure. The thresholds are suggestions.
 
 \novelidea{N5}{Why process-level partitioning beats FastGA's threads}{hypothesis, untested}{%
   Both tools run the same alignment code and tie at one core, but
-  DistributedPanGA is up to 6$\times$ faster at 32 cores
+  \sys{} is up to 6$\times$ faster at 32 cores
   (Section~\ref{sec:disc:fastga}).
   \nwhy If profiling shows a real cause (NUMA placement, a serial phase,
   scratch I/O), this is a transferable insight about shared-memory genome
@@ -173,7 +173,7 @@ section.
   placement and scratch location, at 16, 32 and 64 threads, three
   repetitions each. Profile it per phase with CPU utilization. Explain why
   32 threads are slower than 16 on the human input and why
-  DistributedPanGA is up to 6$\times$ faster at equal cores. Make the
+  \sys{} is up to 6$\times$ faster at equal cores. Make the
   equal-core comparison exact (sort threads).
   \rdone Every speedup compares equal resources, medians of three, and
   Section~\ref{sec:disc:fastga} names the measured cause. Decides N5.
