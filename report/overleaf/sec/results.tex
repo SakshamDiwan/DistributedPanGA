@@ -49,7 +49,8 @@ hsapiens90.chr6 & 15.51\,Gbp & 1,410 & 1,422 & 1,375,292 & 642.7\,Gbp \\
 counting'' is the first merge pass; ``Alignment'' covers writing the seeds,
 planning, aligning, joining split tasks and PAF output. Each stage is its
 slowest rank's time; ``Total'' is their sum. ``Slowest/avg.'' is the slowest
-rank's aligning time divided by the average rank's. Single runs.}\label{tab:pipeline}
+rank's aligning time divided by the average rank's. Native merge,
+materialized seeds; single runs.}\label{tab:pipeline}
 \begin{tabular}{@{}lrrrrrrrr@{}}
 \toprule
 Dataset & Nodes & Ranks & Extraction & Sort & Seed counting & Alignment & Total & Slowest/avg. \\
@@ -73,7 +74,15 @@ single machine, ran on one node. All runs used dedicated CPU nodes on
 Perlmutter, each with 128 cores and 512\,GiB of memory, of which about
 504\,GiB is available to programs. We write GiB for $2^{30}$ bytes and TiB for
 $2^{40}$ bytes throughout. Both tools used FastGA's default parameters
-unless a cutoff $f$ is given.
+unless a cutoff $f$ is given. \sys{} generates seeds either with the
+native merge (FastGA's own seed merge, run per rank) or with the sparse
+product of Section~\ref{sec:impl:spgemm}, and stores them either
+materialized (every seed in memory) or in bounded epochs
+(Section~\ref{sec:impl:epochs}). Every \sys{} run in
+Sections~\ref{sec:results:balance} to~\ref{sec:results:human} and in
+Tables~\ref{tab:pipeline}, \ref{tab:previous} and~\ref{tab:f50} uses the
+native merge with materialized storage: those runs predate the other two
+options. Section~\ref{sec:results:seeds} compares all four combinations.
 
 \todo[R7]{Missing detail: node CPU model, compiler and flags, Cray MPICH
 version, FastGA commit, file system for the GDB and scratch, and the
@@ -164,7 +173,8 @@ planning and of the shared sequence copy outweigh the gain.
 \caption{Previous version (static assignment of contig pairs) against the
 current version, $f=10$, same rank counts; times in seconds. Previous
 alignment and total times from one run each (same FastGA fix); its
-slowest/avg.\ from Section~6 of the previous draft.}\label{tab:previous}
+slowest/avg.\ from Section~6 of the previous draft. Both versions use the
+native merge with materialized seeds.}\label{tab:previous}
 \small\setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
@@ -257,7 +267,8 @@ FastGA's one-node run.
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6 at $f=50$, alignment stage in seconds, 16 ranks per
-node, one build for all rows; efficiency relative to 64 ranks.}\label{tab:f50}
+node, one build for all rows, native merge with materialized seeds;
+efficiency relative to 64 ranks.}\label{tab:f50}
 \small
 \begin{tabular}{@{}rrrrr@{}}
 \toprule
