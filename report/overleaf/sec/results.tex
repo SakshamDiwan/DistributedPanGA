@@ -457,13 +457,123 @@ Native seeding also runs in bounded epochs at this size. With the same
 (62782220) reproduced the same output in 3,816.72\,s at a 137.71\,GB node
 peak, 3.5\% slower than the sparse median with essentially the same
 memory. It used a different build (eaa144c) from the sparse bounded runs,
-so we do not attribute the small time difference to the kernel alone.
+so we do not attribute the small time difference to the kernel alone,
+although native counting alone took 115\,s longer on its slowest rank
+(161.49 against 46.07\,s, Table~\ref{tab:human-stages}).
 
 Against the materialized sparse run on 32 nodes, bounded storage at
 4\,GB per rank took 30.3\% longer, peaked 67.8\% lower per node and used
 34.9\% fewer node-hours (16.39 against 25.16). The two configurations
 differ in node count, ranks per node and build as well as in storage, so
 this compares feasible configurations rather than isolating storage.
+
+\paragraph{Where bounded storage spends its time.}
+Table~\ref{tab:human-stages} breaks the human runs down by stage. Seed
+counting, fill and the cost estimate take about the same time in every
+run. Bounded storage adds a fixed global planning pass of about 240\,s,
+which counts every band once before any seed is made. The rest of the
+difference is waiting. On the slowest rank, alignment grows from
+1,967.65\,s materialized to 2,615.23\,s at 1\,GB and cleanup from 29.33
+to 2,001.55\,s, while mean worker service per rank is unchanged
+(1,982.15\,s at 1\,GB and 1,967.60\,s at 4\,GB): the work is the same,
+but every epoch ends when its slowest item does. Fewer epochs
+mean fewer such waits: 4\,GB cuts cleanup to 567.36\,s, and 32 nodes,
+with 14 epochs, to 186.92\,s.
+
+\begin{table}[!htb]
+\caption{Stage times for hsapiens90.chr6 at $f=100$, one run each, in
+seconds on the slowest rank, summed over epochs. Stages overlap and the
+maxima come from different ranks, so columns do not add up to the wall
+time. Planning is rank 0's time.}\label{tab:human-stages}
+\small\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Kernel & sparse & sparse & sparse & native & sparse \\
+Storage & mat. & 1\,GB & 4\,GB & 4\,GB & 4\,GB \\
+Nodes & 32 & 16 & 16 & 16 & 32\textsuperscript{b} \\
+\midrule
+% 62692860, 62694424, 62723776, 62782220, 62814256 (epoch_stages.py)
+Global planning & -- & 236.44 & 254.94 & 234.96 & 123.79 \\
+Seed counting & 44.87 & 46.52 & 46.07 & 161.49 & 23.63 \\
+Fill & 366.47 & 357.25 & 363.24 & 340.89 & 170.81 \\
+Cost estimate & 273.84 & 320.89 & 305.47 & 301.31 & 276.76 \\
+Claims and waits & 75.18 & 279.39 & 200.68 & 203.01 & 131.52 \\
+Alignment & 1,967.65 & 2,615.23 & 2,078.04 & 2,089.40 & 1,092.52 \\
+Giant cleanup & 29.33 & 2,001.55 & 567.36 & 590.26 & 186.92 \\
+\midrule
+Wall & 2,830.60 & 5,113.89 & 3,700.86 & 3,816.72 & 2,048.82 \\
+\botrule
+\multicolumn{6}{@{}l@{}}{\footnotesize Materialized: four ranks per node; others eight. \textsuperscript{b}First of three runs.}
+\end{tabular}
+\end{table}
+
+\paragraph{Choosing the budget.} The planning pass computes, before any
+seed is made, the exact number of epochs and the producer bytes of every
+rank in every epoch. Adding the measured startup memory, the shared
+genome, worker and exchange buffers and a fixed allowance for cleanup gives
+a per-node memory model, and a run is admitted only if the model plus
+32\,GB fits the node. Table~\ref{tab:model} compares the model with the
+measured peak. Every run used exactly the planned epochs, and the model
+exceeded the measured peak by 63 to 88\,GB in every configuration; it
+never underestimated. A user can therefore choose the largest budget whose
+model fits; at $f=100$ a planning job takes 5 to 8 minutes on 16
+nodes.
+
+\begin{table}[!htb]
+\caption{Planned and measured memory for the bounded runs, GB per node.
+Producer: largest planned simultaneous seed payload on one node. Measured:
+median peak where three runs exist.}\label{tab:model}
+\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}rlrrrrr@{}}
+\toprule
+$f$ & Configuration & Epochs & Producer & Model & Measured & Margin \\
+\midrule
+% plans 62693841, 62716729, 62733078, 62781665, 62802156
+100 & sparse 1\,GB, 16 nodes & 102 & 7.30 & 179.96 & 114.25 & 65.71 \\
+100 & sparse 4\,GB, 16 nodes & 26 & 27.86 & 203.96 & 136.57 & 67.39 \\
+100 & native 4\,GB, 16 nodes & 26 & 27.86 & 203.96 & 137.71 & 66.25 \\
+100 & sparse 8\,GB, 16 nodes & 13 & 55.01 & 235.96 & 163.56 & 72.40 \\
+100 & sparse 4\,GB, 32 nodes\textsuperscript{b} & 14 & 26.92 & 185.69 & 122.55 & 63.14 \\
+% plans 62738439, 62733075, 62733076
+50 & sparse 4\,GB, 8 nodes & 2 & 9.45 & 187.56 & 114.63 & 72.93 \\
+50 & sparse 4\,GB, 16 nodes & 2 & 4.99 & 165.42 & 83.07 & 82.35 \\
+50 & sparse 4\,GB, 32 nodes & 2 & 2.81 & 160.48 & 72.86 & 87.62 \\
+\botrule
+\multicolumn{7}{@{}l@{}}{\footnotesize \textsuperscript{b}First of three runs.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth, height=5.2cm,
+  xlabel={Peak memory per node (GB)}, ylabel={Wall time (s)},
+  xmin=80, xmax=460, ymin=1500, ymax=5600,
+  legend style={font=\footnotesize, at={(0.98,0.98)}, anchor=north east},
+  every node near coord/.append style={font=\scriptsize},
+  tick label style={font=\footnotesize}, label style={font=\small}]
+\addplot[only marks, mark=*, nodes near coords, point meta=explicit symbolic,
+  every node near coord/.append style={anchor=south west}]
+  coordinates {(114.25,5113.83)[1\,GB] (136.57,3688.15)[4\,GB] (163.56,3330.54)[8\,GB]};
+\addlegendentry{sparse, bounded, 16 nodes}
+\addplot[only marks, mark=triangle*, mark size=3pt] coordinates {(137.71,3816.72)};
+\addlegendentry{native, bounded, 16 nodes}
+\addplot[only marks, mark=square*, nodes near coords, point meta=explicit symbolic,
+  every node near coord/.append style={anchor=west}]
+  coordinates {(122.55,2048.82)[4\,GB]};
+\addlegendentry{sparse, bounded, 32 nodes}
+\addplot[only marks, mark=o, mark size=3pt, nodes near coords, point meta=explicit symbolic,
+  every node near coord/.append style={anchor=east}]
+  coordinates {(424.00,2830.60)[sparse] (425.34,3307.36)[native]};
+\addlegendentry{materialized, 32 nodes}
+\end{axis}
+\end{tikzpicture}
+% TODO(final): 32-node bounded point is run 1 (62814256); replace with the median of three.
+\caption{Time against memory for hsapiens90.chr6 at $f=100$, 128 ranks
+(256 for bounded on 32 nodes). Bounded storage trades a smaller node peak
+for time; a larger budget or more nodes recovers it. Points with three
+runs are medians.}\label{fig:tradeoff}
+\end{figure}
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6, $f=100$, 128 ranks unless marked. Rows with
@@ -504,7 +614,11 @@ epochs. Table~\ref{tab:f50-bounded} gives the strong scaling. Doubling
 the nodes from 8 to 16 nearly halves the run (94\% efficiency); at 32
 nodes efficiency is 85\%. Runs at the same placement varied by at most
 1.0\% in wall time (503.87--508.96\,s at 16 nodes, 278.66--279.06\,s at
-32), and all nine matched the same 7,652,088-row output.
+32), and all nine matched the same 7,652,088-row output. FastGA took
+14,812\,s on one node for the same output (Section~\ref{sec:results:human}),
+4.11 node-hours. On 8 nodes DistributedPanGA was 15.5$\times$ faster and
+used 2.12 node-hours, about half; on 32 nodes it was 53$\times$ faster at
+2.48 node-hours.
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6, $f=50$, sparse product, 4\,GB epochs, eight
@@ -525,7 +639,40 @@ Nodes & Ranks & Trials & Wall (s) & Speedup & Efficiency & Node GB \\
 \end{table}
 
 
-\todo[R5]{Figure (after Batches A and B): wall time against nodes, log
-scale, for $f=50$ (8, 16, 32 nodes) and $f=100$ (16, 32 nodes), sparse
-product with 4\,GB epochs, medians with min--max bars and an ideal-scaling
-line. Add one sentence on $f=100$ efficiency from 16 to 32 nodes.}
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth, height=5.2cm, xmode=log, ymode=log,
+  log basis x=2, xtick={8,16,32}, xticklabels={8,16,32},
+  xlabel={Nodes (eight ranks per node)}, ylabel={Wall time (s)},
+  xmin=6.5, xmax=40, ymin=200, ymax=5000,
+  ytick={250,500,1000,2000,4000}, yticklabels={250,500,1000,2000,4000},
+  legend style={font=\footnotesize, at={(0.02,0.02)}, anchor=south west},
+  tick label style={font=\footnotesize}, label style={font=\small}]
+% f=100: medians with min--max; 32 nodes is run 1 of 3 (62814256), TODO(final): median
+\addplot[mark=square*, error bars/.cd, y dir=both, y explicit]
+  coordinates {(16,3688.15) -= (0,3.90) += (0,12.71)
+               (32,2048.82)};
+\addlegendentry{$f=100$}
+\addplot[dashed, domain=16:32, samples=2, forget plot] {3688.15*16/x};
+% f=50: medians of three with min--max
+\addplot[mark=*, error bars/.cd, y dir=both, y explicit]
+  coordinates {(8,953.10) -= (0,2.09) += (0,0.98)
+               (16,508.89) -= (0,5.02) += (0,0.07)
+               (32,278.95) -= (0,0.29) += (0,0.11)};
+\addlegendentry{$f=50$}
+\addplot[dashed, domain=8:32, samples=2] {953.10*8/x};
+\addlegendentry{ideal}
+\end{axis}
+\end{tikzpicture}
+\caption{Strong scaling of hsapiens90.chr6 with the sparse product and
+4\,GB epochs. Medians with min--max bars (the bars are smaller than the
+marks); dashed lines show ideal scaling from the smallest node
+count.}\label{fig:scaling}
+\end{figure}
+
+\todo[R5]{Update the $f=100$ 32-node point (Figure~\ref{fig:scaling},
+Figure~\ref{fig:tradeoff}, Tables~\ref{tab:human-f100},
+\ref{tab:human-stages} and~\ref{tab:model}) to the median of three runs
+and add the 16-to-32-node efficiency at $f=100$ (run 1: 1.80$\times$,
+90\%).}
