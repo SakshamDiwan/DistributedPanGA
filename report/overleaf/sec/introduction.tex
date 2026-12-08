@@ -49,7 +49,9 @@ through a dynamic queue using a cost estimate per task, and very large
 tasks are split across ranks, so the slowest rank's aligning time is at
 most 1.05 times the average. On 90 human chromosome-6 haplotypes
 (15.5\,Gbp), DistributedPanGA finishes $f=50$ in 3.4 minutes on 32 nodes and $f=100$, which FastGA cannot
-run on one node, in 21 minutes on 32 nodes.
+run on one node, in 21 minutes on 32 nodes.\todo[R1]{Uncertified
+historical runtimes (512 ranks); confirm the job record and PAF check, as
+in Section~\ref{sec:results:human}.}
 
 \framing{\textbf{Suggested contribution list.}
 (1) A formulation of all-pairs pangenome seeding with adaptive seeds as a

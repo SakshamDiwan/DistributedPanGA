@@ -157,6 +157,16 @@ finishes in 21 minutes on 32 nodes.
 
 \maketitle
 
+\todo[R1]{Coauthor review of the abstract's claims. (1) ``Reproduces
+FastGA's output exactly'' and ``every run, from 8 to 512 ranks, produces
+the same alignments as FastGA'': there is no FastGA reference at human
+$f=100$, where correctness rests on agreement across both kernels and both
+storage modes (Table~\ref{tab:seed-correct}), and primates use the
+corrected rather than pristine FastGA. (2) The 3.4- and 21-minute 512-rank
+runtimes are not yet certified (Section~\ref{sec:results:human}).
+(3) Consider adding the bounded result: $f=100$ on 16 nodes in 61 minutes,
+or on 32 nodes in 34 minutes.}
+
 \ifroadmap\input{roadmap}\fi
 
 
@@ -182,6 +192,14 @@ regime (few rows, very heavy nonzeros, nested columns, exact output) that
 existing distributed sparse-matrix software was not built for.} FastGA
 becomes the sequential reference for that product, not the thing being
 ported. Every section should be readable with that sentence in mind.}
+
+\todo[R6]{Coauthor review: this framing, the contribution list and
+``Limits of the matrix view'' describe a contig-level product
+$C=LR^{\mathsf T}$ over a seed semiring (rows are contigs). The implemented
+sparse kernel (Section~\ref{sec:impl:spgemm}) is an occurrence-level product
+in ordinary arithmetic (rows are sampled $k$-mer occurrences), where no
+custom semiring is needed. Decide which level the paper's thesis uses and
+make the two consistent.}
 
 \framing{\textbf{Dictionary: what the pipeline already does, in matrix
 terms.} Use the right-hand column as the paper's vocabulary.\par\smallskip

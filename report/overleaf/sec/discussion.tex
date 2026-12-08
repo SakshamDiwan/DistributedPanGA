@@ -70,7 +70,9 @@ under half an hour, so distribution only shortens the run. The cutoff
 changes that. At $f=50$ FastGA needs 4 hours 7 minutes, and at $f=100$ the
 input produces 10.6\,TB of seeds and FastGA runs out of memory on a
 512\,GB node; DistributedPanGA finishes both on 32 nodes, in 3.4 and 21
-minutes (Section~\ref{sec:results:human}). With bounded seed epochs it
+minutes (Section~\ref{sec:results:human}).\todo[R1]{The 3.4- and
+21-minute runtimes are uncertified 512-rank runs; confirm before
+submission.} With bounded seed epochs it
 also runs $f=100$ on 16 nodes, in 61 minutes at a 137\,GB node peak,
 on 32 nodes in 34 minutes with 90\% parallel efficiency, and
 $f=50$ on 8 nodes in 16 minutes (Section~\ref{sec:results:seeds}).

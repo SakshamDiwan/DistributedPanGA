@@ -115,7 +115,10 @@ S = L R^{\mathsf T},\qquad
 \]
 Each row of $L$ has at most one nonzero, so ordinary arithmetic returns
 the selected seed length $d_i$ itself, not a count or a sum of lengths,
-and no custom semiring is needed. The diagonal is removed by occurrence
+and no custom semiring is needed.\todo[R6]{Coauthor review: this
+occurrence-level product in ordinary arithmetic differs from the
+contig-level seed-semiring framing in the introduction and the framing
+notes; reconcile the two.} The diagonal is removed by occurrence
 identity. Removing equal contigs or equal coordinates instead would drop
 legitimate self-contig seeds and duplicate occurrences. The relation is
 asymmetric: a symmetric $AA^{\mathsf T}$, or a product that places every

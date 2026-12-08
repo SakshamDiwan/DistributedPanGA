@@ -84,6 +84,12 @@ every multi-node run outside Section~\ref{sec:results:seeds}, and pins each rank
 cores. A rank is single-threaded except during the local $k$-mer sort,
 which uses four threads.
 
+\todo[R3]{Rank density, runs in progress: Section~\ref{sec:results:seeds}
+uses four or eight ranks per node; the 16-rank-per-node bounded runs
+(16 nodes $\times$ 16, job 62878479 and its full run; then 32 nodes
+$\times$ 16 and $f=50$ at 4--32 nodes $\times$ 16) go here as the answer
+to the 16-rank question above, compared with the earlier 16-rank runs.}
+
 \todo[R3]{Say why every multi-node run uses 16 ranks on 128-core nodes. If memory
 forces it at $f=100$, report more ranks per node at $f=10$ and $f=50$, where
 memory allows it.}
@@ -468,9 +474,12 @@ differ in node count, ranks per node and build as well as in storage, so
 this compares feasible configurations rather than isolating storage.
 
 \paragraph{Where bounded storage spends its time.}
-Table~\ref{tab:human-stages} breaks the human runs down by stage. Seed
-counting, fill and the cost estimate take about the same time in every
-run. Bounded storage adds a fixed global planning pass of about 240\,s,
+Table~\ref{tab:human-stages} breaks the human runs down by stage. With
+128 ranks and the sparse product, seed counting, fill and the cost
+estimate take about the same time whether seeds are materialized or
+bounded. Native counting is 3.5 times slower (161.49 against 46.07\,s),
+and on 32 nodes, with twice the ranks, counting and fill take about half
+as long. Bounded storage adds a fixed global planning pass of about 240\,s,
 which counts every band once before any seed is made. The rest of the
 difference is waiting. On the slowest rank, alignment grows from
 1,967.65\,s materialized to 2,615.23\,s at 1\,GB and cleanup from 29.33
@@ -513,9 +522,11 @@ rank in every epoch. Adding the measured startup memory, the shared
 genome, worker and exchange buffers and a fixed allowance for cleanup gives
 a per-node memory model, and a run is admitted only if the model plus
 32\,GB fits the node. Table~\ref{tab:model} compares the model with the
-measured peak. Every run used exactly the planned epochs, and the model
-exceeded the measured peak by 63 to 88\,GB in every configuration; it
-never underestimated. A user can therefore choose the largest budget whose
+measured peak. Every run used exactly the planned epochs. The model
+exceeded the median measured peak by 63 to 88\,GB in every configuration
+and every individual run's peak by at least 42\,GB; the closest was the
+third 32-node $f=100$ run, which peaked at 143.72\,GB against a median of
+122.74\,GB. The model never underestimated. A user can therefore choose the largest budget whose
 model fits; at $f=100$ a planning job takes 5 to 8 minutes on 16
 nodes.
 
@@ -534,6 +545,9 @@ $f$ & Configuration & Epochs & Producer & Model & Measured & Margin \\
 100 & native 4\,GB, 16 nodes & 26 & 27.86 & 203.96 & 137.71 & 66.25 \\
 100 & sparse 8\,GB, 16 nodes & 13 & 55.01 & 235.96 & 163.56 & 72.40 \\
 100 & sparse 4\,GB, 32 nodes & 14 & 26.92 & 185.69 & 122.74 & 62.95 \\
+% in progress: 16 x 16 and 32 x 16 ranks
+100 & sparse 2\,GB, 16 $\times$ 16 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+100 & sparse 2\,GB, 32 $\times$ 16 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 % plans 62738439, 62733075, 62733076
 50 & sparse 4\,GB, 8 nodes & 2 & 9.45 & 187.56 & 114.63 & 72.93 \\
 50 & sparse 4\,GB, 16 nodes & 2 & 4.99 & 165.42 & 83.07 & 82.35 \\
@@ -597,8 +611,11 @@ sparse & 8\,GB epochs & 16 & 1 & 3,330.54 & 163.56 & 7.14 & 14.80 \\
 native & 4\,GB epochs & 16 & 1 & 3,816.72 & 137.71 & 3.64 & 16.96 \\
 % 62814256, 62820729, 62838184 (Batch B, ecc6efd, 256 ranks)
 sparse & 4\,GB epochs & 32\textsuperscript{b} & 3 & 2,050.93 & 122.74 & 3.55 & 18.23 \\
+% in progress: 16 nodes x 16 ranks (62878479 plan, then d16-r1); 32 nodes x 16 ranks (stage 2)
+sparse & 2\,GB epochs & 16\textsuperscript{c} & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+sparse & 2\,GB epochs & 32\textsuperscript{d} & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 \midrule
-\multicolumn{8}{@{}l@{}}{\footnotesize \textsuperscript{b}256 ranks, eight per node.} \\
+\multicolumn{8}{@{}l@{}}{\footnotesize \textsuperscript{b}256 ranks, eight per node. \textsuperscript{c}256 ranks, 16 per node. \textsuperscript{d}512 ranks, 16 per node.} \\
 \botrule
 \end{tabular}
 \end{table}
@@ -609,6 +626,23 @@ epochs, 1.80$\times$ faster than on 16 nodes, a parallel efficiency of
 90\% (Figure~\ref{fig:scaling}). The median node peak fell from 136.57
 to 122.74\,GB (range 122.55--143.72\,GB), and the run used 18.23 node-hours against 16.39. All three
 runs reproduced the 21,625,819-row output.
+
+\paragraph{Bounded against materialized on 32 nodes.} On the same 32
+nodes, bounded storage was faster than materialized storage: 2,050.93\,s
+against 2,830.60\,s for the materialized sparse run, 27.5\% less time,
+with a node peak of 122.74 against 424.00\,GB and 18.23 against 25.16
+node-hours. The runs differ in rank density and build: bounded used eight
+ranks per node (256 ranks, build ecc6efd) and materialized four (128
+ranks, build c685142), because materialized storage leaves room for only
+four ranks per node at 128 ranks in total. Alignment, which dominates, runs
+one thread per rank, so the bounded run had twice as many aligning ranks.
+The comparison shows that memory freed by bounded storage can be spent on
+more ranks; it does not isolate the effect of storage on time.
+
+\todo[R1]{Slot for the certified 512-rank materialized runs (32 nodes
+$\times$ 16, Saksham, 1,278.5\,s at $f=100$ and 203.5\,s at $f=50$) and the
+32 nodes $\times$ 16 bounded run in progress, to compare both storage modes
+at the same density.}
 
 \paragraph{Human chromosome 6 at $f=50$.} With the sparse product and
 4\,GB epochs at eight ranks per node, each placement needs only two
@@ -636,6 +670,9 @@ Nodes & Ranks & Trials & Wall (s) & Speedup & Efficiency & Node GB \\
 16 & 128 & 3 & 508.89 & 1.87$\times$ & 94\% & 83.07 \\
 % 62733124, 62775548, 62776425
 32 & 256 & 3 & 278.95 & 3.42$\times$ & 85\% & 72.86 \\
+% in progress (stage 2): 16 ranks per node at 4, 8, 16 and 32 nodes
+\midrule
+\multicolumn{7}{@{}l@{}}{\textcolor{red}{16 ranks per node, 4--32 nodes (64--512 ranks): TBD}} \\
 \botrule
 \end{tabular}
 \end{table}
@@ -672,3 +709,7 @@ Nodes & Ranks & Trials & Wall (s) & Speedup & Efficiency & Node GB \\
 marks); dashed lines show ideal scaling from the smallest node
 count.}\label{fig:scaling}
 \end{figure}
+
+\todo[R5]{Add the 16-rank-per-node series to Figure~\ref{fig:scaling}
+when the runs in progress finish: $f=100$ at 16 and 32 nodes, $f=50$ at 4,
+8, 16 and 32 nodes, one run each (repeat spread so far $\le$1.0\%).}
