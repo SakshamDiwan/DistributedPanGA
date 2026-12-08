@@ -394,8 +394,8 @@ primates14 & 10 & corrected & 4,578,682 & both kernels, bounded \\
 hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
 % 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125, 62782220, 62814256, 62820729, 62838184
 hsapiens90.chr6 & 100 & distributed & 21,625,819 & both kernels, both storages \\
-% 62882562 (w16s-run, w16n-run); queued: 62893980, 62894191
-hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 16 nodes; 8, 32 \textcolor{red}{TBD} \\
+% 62882562 (w16s-run, w16n-run), 62882563 (w8s-run, checked post hoc); queued: 62893980, 62894191
+hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 16 nodes; 8 nodes sparse; rest \textcolor{red}{TBD} \\
 \botrule
 \end{tabular}
 \end{table}
@@ -418,26 +418,35 @@ reference output. The sparse product took 39.9 minutes and the native merge
 the CPU binding (16 ranks of eight cores per node) and every runtime setting
 except the seed kernel. For comparison, the same 256 ranks at eight per node
 on 32 nodes took a median of 34.2 minutes with the sparse product
-(Table~\ref{tab:human-earlier}, build ecc6efd).
+(Table~\ref{tab:human-earlier}, build ecc6efd). On 8 nodes the sparse
+product ran 26 epochs in 72.2 minutes with a 215.91\,GiB node peak,
+113.13\,GiB below its 329.04\,GiB model, and reproduced the reference.
+That job stopped making progress after the run finished, before its own
+output check, so the output was checked afterwards with the same commands.
 
 \todo[R1]{Results partly in (8 December). Done: 16 nodes, both kernels
-(wave 62882562); settings checked from \texttt{configuration},
-\texttt{binary.sha256} and \texttt{placement}. Pending: 8 nodes (wave
-62893980, a redo: the first attempt, 62882563, stopped making progress
-after its sparse run and was cancelled, so that run's output was never
-checked) and 32 nodes, bounded and materialized (wave 62894191). For each,
-run the same settings check and footnote any difference. Then report the
-comparison Saksham asked for (bounded on 16 nodes against materialized on
-32 nodes, time and node-hours), and only then update the abstract and
-introduction. If a materialized run fails the memory gate, say so here.}
+(wave 62882562), settings checked from \texttt{configuration},
+\texttt{binary.sha256} and \texttt{placement}; 8 nodes, sparse (wave
+62882563), whose job stalled after the run and was cancelled, so its
+output and counts were checked afterwards. Pending: 8 nodes native, plus a
+sparse repeat in the same allocation (wave 62893980). Decide which 8-node
+sparse run the table shows once the native run exists, so the pair shares
+an allocation. Then 32 nodes, bounded and materialized (wave 62894191).
+Run the same settings check for each and footnote any difference. Then
+report the comparison Saksham asked for (bounded on 16 nodes against
+materialized on 32 nodes, time and node-hours), and only then update the
+abstract and introduction. If a materialized run fails the memory gate,
+say so here.}
 
 \begin{table*}[!t]
 \caption{hsapiens90.chr6 at $f=100$ with 16 ranks per node: native and
 sparse seed generation, bounded (4\,GiB per rank) and materialized
 storage. One run per cell, one executable (eaa144c); within a row the two
-kernels share placement and settings. Wall time in minutes; peak is the
+kernels share an allocation and settings, except where marked. Wall time in minutes; peak is the
 fullest node's; model is the planned node memory used for
-admission.}\label{tab:human16}
+admission. $^\dagger$From an earlier allocation, not the native run's; that job
+stalled after this run finished; its output was checked against the reference
+afterwards with the job's own commands.}\label{tab:human16}
 \small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{@{}lrrrrrrrrr@{}}
 \toprule
@@ -445,8 +454,9 @@ admission.}\label{tab:human16}
 \cmidrule(lr){7-8}\cmidrule(l){9-10}
 Storage & Nodes & Ranks & Runs & Epochs & Model GiB & Wall (min) & Peak GiB & Wall (min) & Peak GiB \\
 \midrule
-% wave 62893980 (redo of 62882563; steps w8s-plan, w8s-run, w8n-plan, w8n-run)
-bounded & 8 & 128 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+% sparse: wave 62882563 step w8s-run, seconds 4,330.37, verified post hoc ($SCRATCH/pga-verify-62882563-w8s-run);
+% native (and a repeat of sparse in the same allocation): wave 62893980
+bounded & 8 & 128 & 1 & 26 & 329.04 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & 72.2$^\dagger$ & 215.91$^\dagger$ \\
 % wave 62882562 (steps w16s-plan, w16s-run, w16n-plan, w16n-run); seconds 2,458.73 native, 2,391.02 sparse
 bounded & 16 & 256 & 1 & 14 & 299.08 & 41.0 & 203.99 & 39.9 & 206.28 \\
 % wave 62894191 (replaces 62883070; steps w32-census, w32s-plan, w32s-run, w32n-plan, w32n-run)
