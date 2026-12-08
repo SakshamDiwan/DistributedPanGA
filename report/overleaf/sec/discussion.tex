@@ -68,12 +68,12 @@ names the cause.}
 At the default cutoff $f=10$, FastGA handles hsapiens90.chr6 on one node in
 under half an hour, so distribution only shortens the run. The cutoff
 changes that. At $f=50$ FastGA needs 4 hours 7 minutes, and at $f=100$ the
-input produces 10.6\,TB of seeds and FastGA runs out of memory on a
-512\,GB node; \sys{} finishes both on 32 nodes, in 3.4 and 21
+input produces 10.6\,TiB of seeds and FastGA runs out of memory on a
+512\,GiB node; \sys{} finishes both on 32 nodes, in 3.4 and 21
 minutes (Section~\ref{sec:results:human}).\todo[R1]{The 3.4- and
 21-minute runtimes are uncertified 512-rank runs; confirm before
 submission.} With bounded seed epochs it
-also runs $f=100$ on 16 nodes, in 61 minutes at a 137\,GB node peak,
+also runs $f=100$ on 16 nodes, in 61 minutes at a 137\,GiB node peak,
 on 32 nodes in 34 minutes with 90\% parallel efficiency, and
 $f=50$ on 8 nodes in 16 minutes (Section~\ref{sec:results:seeds}).
 
@@ -86,11 +86,11 @@ tools with time and peak memory, and a statement of which $f$ a pangenome
 of $H$ haplotypes needs and why.}
 
 The speed and the scale cost memory. The \texttt{FastGA} step peaks at
-14.4\,GB at $f=10$ and 34.1\,GB at $f=50$ on hsapiens90.chr6.
+14.4\,GiB at $f=10$ and 34.1\,GiB at $f=50$ on hsapiens90.chr6.
 With every seed in memory at once, \sys{} needs about 32 nodes
 at $f=100$, and about 75\% of the fullest node's memory is seeds
 (Section~\ref{sec:impl:o4}). Bounded epochs remove this requirement: at
-4\,GB of seeds per rank the same run fits on 16 nodes with a 137\,GB
+4\,GiB of seeds per rank the same run fits on 16 nodes with a 137\,GiB
 node peak, 30\% slower than materialized storage on 32 nodes and with
 35\% fewer node-hours (Section~\ref{sec:results:seeds}).
 

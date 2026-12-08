@@ -43,7 +43,7 @@ A single \texttt{MPI\_Alltoallv} has 32-bit counts, so a rank aborts above
 $2^{31}-1$ bytes.
 
 All exchanges use one routine. Ranks exchange per-peer sizes as 64-bit
-integers and agree on the smallest per-round budget (1\,GB by default). If
+integers and agree on the smallest per-round budget (1\,GiB by default). If
 every rank's totals fit, a single \texttt{MPI\_Alltoallv} is used.
 Otherwise each peer's data moves in rounds of at most $c$ bytes: the budget
 divided by $P$, rounded down to whole records and capped so displacements
@@ -54,7 +54,7 @@ arithmetic has no MPI calls, so unit tests exercise sizes far above
 $2^{31}$ without allocating them.
 
 Unit and MPI tests on 1--8 ranks with budgets down to 256 bytes pass, and
-with a 2\,MB budget, which forces rounds in every exchange, the output on
+with a 2\,MiB budget, which forces rounds in every exchange, the output on
 all four datasets is identical to the single-exchange version, with
 unchanged run times.
 
@@ -74,12 +74,12 @@ serves these reads while the owning rank is busy aligning. Seeds never
 touch files; alignment files (\texttt{.las}, \texttt{.1aln}) go to scratch.
 
 The cost is memory. On hsapiens90.chr6 at $f=100$ on 32 nodes, the fullest
-node peaks at about 466\,GB of 504\,GB usable. Of that peak, about 75\%
-is stored seeds (13 bytes each, 10.6\,TB over all nodes), 11\% the
+node peaks at about 466\,GiB of 504\,GiB usable. Of that peak, about 75\%
+is stored seeds (13 bytes each, 10.6\,TiB over all nodes), 11\% the
 alignment buffers of the 16 ranks, 7\% the operating system and MPI, and
 6\% the shared sequence and its reverse complement. Bounded epochs
 (Section~\ref{sec:impl:epochs}) remove this floor: the same input then runs
-on 16 nodes with a node peak of 137\,GB (Section~\ref{sec:results:seeds}).
+on 16 nodes with a node peak of 137\,GiB (Section~\ref{sec:results:seeds}).
 
 \framing{Give the same breakdown in matrix terms: bytes per nonzero
 contribution (13), nonzeros of $L$ and $R$ (the index), and the expanded
@@ -187,8 +187,8 @@ cost estimate, queue items, halos and whole-giant cleanup.
 \paragraph{Materialized storage.} Each rank allocates one MPI window sized
 exactly to its local seed count and keeps it until alignment is done
 (Section~\ref{sec:impl:o4}). On hsapiens90.chr6 at $f=100$ this is
-893,784,806,949 directed seeds, 10.57\,TB at 13 bytes per record, or up to
-349.27\,GB of producer data on one node at 32 nodes with four ranks per
+893,784,806,949 directed seeds, 10.57\,TiB at 13 bytes per record, or up to
+349.27\,GiB of producer data on one node at 32 nodes with four ranks per
 node.
 
 \paragraph{Bounded producer epochs.} Algorithm~\ref{alg:epochs} summarizes them. With a per-rank budget $B$
@@ -198,7 +198,7 @@ in a sequence of epochs, and each producer window holds at most $B$ bytes.
 \item \emph{Anchor index.} Each rank keeps a compact index of the accepted
 rows: a 16-byte descriptor (occurrence index and relative interval) per
 selected occurrence, plus one depth byte per input occurrence. No
-seed-pair index is stored, and the 128\,MB adapter prefix table is
+seed-pair index is stored, and the 128\,MiB adapter prefix table is
 released.
 \item \emph{Global planning without seeds.} One grouped traversal of the
 index counts seeds per diagonal band for every producer. These counts are
