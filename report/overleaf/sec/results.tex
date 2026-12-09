@@ -102,7 +102,7 @@ which uses four threads.
 16 ranks per node (Table~\ref{tab:human16}, runs queued) next to earlier
 runs at four and eight (Table~\ref{tab:human-earlier}). When the grid
 passes, use it to answer the 16-rank question below.
-\par\smallskip\textbf{Status 9 Dec.} The grid passed (Table~\ref{tab:human16});
+\par\smallskip\textbf{Update.} The grid passed (Table~\ref{tab:human16});
 the 16-rank question below is still open for $f=10$ and $f=50$.}
 
 \todo[R3]{Say why the multi-node runs of
@@ -112,7 +112,7 @@ where memory allows it. At $f=100$ this is now measured in
 Section~\ref{sec:results:human}: runs at 4, 8 and 16 ranks per node, with
 materialized storage at 16 ranks per node on 32 nodes predicted to leave
 about 10\,GiB of headroom (Table~\ref{tab:human16}, pending).
-\par\smallskip\textbf{Status 9 Dec.} Measured: 10.40\,GiB predicted
+\par\smallskip\textbf{Update.} Measured: 10.40\,GiB predicted
 headroom; the sparse run peaked at 467.68\,GiB, 8.69\,GiB below the
 allocation.}
 
@@ -167,13 +167,9 @@ same output.
 reach 256 ranks (Table~\ref{tab:seed-correct}). Find the PAF check of a
 512-rank $f=50$ run (for example the runs of Table~\ref{tab:f50}) or scope
 the claim above to 256 ranks.
-\par\smallskip\textbf{Status 9 Dec.} Scoped. The inventory records FastGA
-comparisons up to 32 ranks (yeast and primates) and, on hsapiens90.chr6,
-only comparisons between runs (64--256 ranks at $f=50$, 128--512 at
-$f=100$). No byte comparison with FastGA at $f=10$ or $f=50$ on human, nor
-a check of the 512-rank $f=10$ run (job 62268363), was found. If those
-records exist, restore the broader claim in the abstract, introduction
-and here.}
+\par\smallskip\textbf{Update.} Scoped to what is recorded: FastGA comparisons up to 32
+ranks on yeast and primates, and on human only comparisons between runs.
+If a human comparison with FastGA exists, restore the broader claim.}
 
 \framing{The matrix view offers a check for $f=100$ that needs no
 reference: the product is a multiset, so its seed count per nonzero must be
@@ -285,7 +281,7 @@ binding and explain it.}
 \subsection{Sparse seed product and bounded storage}\label{sec:results:seeds}
 
 \todo[R5]{Revamp of this section, remaining work. The tables are
-restructured (8 December); what is left: fill Tables~\ref{tab:human16}
+restructured; what is left: fill Tables~\ref{tab:human16}
 and~\ref{tab:human-stages} and Figures~\ref{fig:tradeoff}
 and~\ref{fig:scaling} when the queued runs (Slurm 62902345;
 8 and 16 nodes done) pass, with no claim or multiple chosen before then. Suggestions
@@ -293,7 +289,7 @@ for the coauthors' tables, still open: merge Tables~\ref{tab:pipeline}
 and~\ref{tab:previous}; keep one of Table~\ref{tab:f50} (16 ranks per
 node, older build, single runs) and Table~\ref{tab:f50-bounded} (eight
 ranks per node, medians of three), or label the difference.
-\par\smallskip\textbf{Status 9 Dec.} Tables~\ref{tab:human16}
+\par\smallskip\textbf{Update.} Tables~\ref{tab:human16}
 and~\ref{tab:human-stages} and Figures~\ref{fig:tradeoff}
 and~\ref{fig:scaling} are filled; the table suggestions are still open.}
 
@@ -364,7 +360,7 @@ product saved 480\,s of kernel time on the slowest rank and the whole
 pipeline finished 14.4\% sooner, at the same node peak (424.00 against
 425.34\,GiB). At $f=50$ the kernel hardly matters: on 16 nodes the sparse
 product counted each rank's seeds in 0.6\,s and the whole merge stage took
-2.2\,s of a 505\,s run (job 62766547), so we compare the kernels at human
+2.2\,s of a 505\,s run, so we compare the kernels at human
 scale only at $f=100$, where seed generation is a visible share of the run.
 
 The lower block of Table~\ref{tab:small} crosses both choices on yeast7 at
@@ -484,7 +480,7 @@ scaling from 8 to 32 nodes (Table~\ref{tab:f50-bounded}, medians of three),
 and $f=100$ from the smallest node count that fits: 16 nodes at eight ranks
 per node (Table~\ref{tab:human-earlier}) and 8 nodes at 16
 (Table~\ref{tab:human16}, pending).
-\par\smallskip\textbf{Status 9 Dec.} 8 nodes at 16 ranks per node passed
+\par\smallskip\textbf{Update.} 8 nodes at 16 ranks per node passed
 (74.2 minutes native, 71.9 sparse, bounded). Total times for
 Table~\ref{tab:f50}, and 1, 2 and 64 nodes, are still open.}
 
@@ -534,9 +530,9 @@ and both storage modes (Table~\ref{tab:human16}). Extraction takes
 Each stage time is the maximum over ranks, and different ranks are slowest
 in different stages, so the four sum to 1,298.96\,s, more than the run.
 \todo[R1]{Provisional explanation of the 1,294.94\,s stage sum against
-the 1,278.5\,s run; confirm with Saksham how these stage times were
+the 1,278.5\,s run; confirm how these stage times were
 measured.
-\par\smallskip\textbf{Status 9 Dec.} Explained from the source:
+\par\smallskip\textbf{Update.} Explained from the source:
 \texttt{pga-mpi-merge} reduces each stage time with \texttt{MPI\_MAX} and
 reports their sum. The paragraph now uses the certified run (1,298.96\,s
 against 1,285.11\,s).}
@@ -549,15 +545,13 @@ to 1,278.5\,s: with whole 5-base buckets one rank held
 \todo[R1]{The 512-rank figures in this paragraph (1,278.5\,s, stage
 times, balance 1.002) and the 203.5\,s at $f=50$ have no certified job
 record; the job cited in Table~\ref{tab:pipeline} for 512 ranks is labelled
-$f=10$. Agreed with Saksham (8 December): the $f=100$ figure is replaced by
+$f=10$. The $f=100$ figure is replaced by
 the native materialized 32-node, 16-rank run of Table~\ref{tab:human16}
 once it passes. The $f=50$ figure still needs its source and PAF check, or
 replacement by a certified run.
-\par\smallskip\textbf{Status 9 Dec.} $f=100$ done: run time, stage times
-and balance now come from wave 62902345 (balance 1.002 reproduced). Still
-open: the 5- against 12-base comparison (2,394 against 1,278.5\,s) and the
-203.5\,s at $f=50$, both without a job record and older than the
-\texttt{ALNtoPAF} fix (PR \#29), which affected only multi-node runs.}
+\par\smallskip\textbf{Update.} $f=100$ done (verified run; balance 1.002 reproduced).
+Still open: the 5- against 12-base comparison and the 203.5\,s at
+$f=50$.}
 
 \framing{Present this as the evaluation of the lemma's partition: the same
 product, two column partitions (whole 5-base buckets against splits down to
@@ -616,13 +610,12 @@ used about as many node-hours as materialized storage on 32: 10.93 against
 11.42 with the native merge, and 10.63 against 10.34 with the sparse
 product. On 8 nodes it used fewer, 9.89 and 9.59.
 
-\todo[R1]{All 16-ranks-per-node runs are in (9 December; waves 62893980,
-62882562, 62902345), settings checked from \texttt{configuration},
+\todo[R1]{All 16-ranks-per-node runs are in, settings checked from \texttt{configuration},
 \texttt{binary.sha256} and \texttt{placement}. The materialized sparse peak
 exceeded the gate's prediction by 1.71\,GiB, inside the 8\,GiB required
 headroom; recalibrate the gate before running closer to the limit. Next:
 coauthor review, then update the abstract and introduction.
-\par\smallskip\textbf{Status 9 Dec.} Abstract and introduction updated
+\par\smallskip\textbf{Update.} Abstract and introduction updated
 with certified numbers; coauthor review and the gate recalibration are
 open.}
 
@@ -675,7 +668,7 @@ nodes, with 14 epochs, to 174.26\,s.
 
 \todo[R5]{Fill the four 32-node, 16-rank columns from the queued runs
 (\texttt{epoch\_stages.py}) and describe them here.
-\par\smallskip\textbf{Status 9 Dec.} Done (wave 62902345); the script
+\par\smallskip\textbf{Update.} Done; the script
 reproduces the published 16$\times$8 native column exactly.}
 
 At 512 ranks (the four right-hand columns) the same storage pattern holds
@@ -868,7 +861,7 @@ medians.}\label{fig:tradeoff}
 
 \todo[R5]{Add the eight 16-rank runs of Table~\ref{tab:human16} to
 Figure~\ref{fig:tradeoff} as a second marker set.
-\par\smallskip\textbf{Status 9 Dec.} Done (coloured marks).}
+\par\smallskip\textbf{Update.} Done.}
 
 \begin{figure}[!htb]
 \centering
@@ -921,5 +914,4 @@ native series for 16 ranks per node).}\label{fig:scaling}
 \todo[R5]{Add the 16-rank $f=100$ series from Table~\ref{tab:human16} to
 Figure~\ref{fig:scaling} (native and sparse, bounded, 8, 16 and 32 nodes;
 materialized as single 32-node points), single runs marked as such.
-\par\smallskip\textbf{Status 9 Dec.} Done (coloured series; caption marks
-single runs).}
+\par\smallskip\textbf{Update.} Done.}

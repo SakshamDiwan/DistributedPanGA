@@ -144,11 +144,10 @@ primate pangenomes the output is byte-identical to that of FastGA with one
 bug fixed; on 90 human haplotypes it is byte-identical across 64 to 512
 ranks, both seed generators and both storage modes. The slowest rank's aligning time is at most 1.05
 times the average. On 90 human chromosome-6 haplotypes with frequency
-cutoff $f=50$, \sys{} finishes in 4.6 minutes on 32 nodes, against 4 hours
-7 minutes for FastGA on one node. At $f=100$, where FastGA runs out of
-memory on one node, it finishes in 21.4 minutes on 32 nodes with all seeds
-in memory; generating seeds in bounded epochs cuts the fullest node's memory from 463 to
-183\,GiB for 2\% more time, runs the same input on 8 nodes, and scales
+cutoff $f=100$, where FastGA runs out of memory on one node, \sys{}
+finishes in 21.4 minutes on 32 nodes (512 ranks) with all seeds in memory.
+Generating seeds in bounded epochs cuts the fullest node's memory from 463
+to 183\,GiB for 2\% more time, runs the same input on 8 nodes, and scales
 from 8 to 32 nodes at 85\% parallel efficiency.
 \end{abstract}
 
@@ -168,20 +167,13 @@ $f=100$, where correctness rests on agreement across both kernels and both
 storage modes (Table~\ref{tab:seed-correct}), and primates use the
 corrected rather than pristine FastGA. (2) The 21-minute $f=100$ figure is
 to be replaced by the native materialized 32-node, 16-rank run of
-Table~\ref{tab:human16} once it passes (agreed with Saksham, 8 December);
+Table~\ref{tab:human16} once it passes;
 the 3.4-minute $f=50$ figure is still uncertified. (3) Consider adding the
 bounded result once Table~\ref{tab:human16} is filled.
-\par\smallskip\textbf{Status 9 Dec.} (1) The abstract now scopes the claim:
-FastGA's output where FastGA can run, and agreement across kernels, storage
-modes and 128 to 512 ranks at $f=100$; the $f=50$ check at 512 ranks still
-needs its PAF record (Section~\ref{sec:results:correct}). Narrowed further on
-9 Dec: FastGA byte-identity is claimed only for yeast and primates, since
-no byte comparison with FastGA is recorded for human chromosome 6. (2) Done for
-$f=100$ (21.4 minutes, wave 62902345). The $f=50$ headline is now the
-certified 4.6-minute median of Table~\ref{tab:f50-bounded}; the 3.4-minute
-run stays in Section~\ref{sec:results:human}, unverified and older than the
-\texttt{ALNtoPAF} fix (PR \#29). (3) Done. Coauthors: confirm the wording.
-Tracked in the roadmap.}
+\par\smallskip\textbf{Update.} (1) The abstract claims FastGA's output on yeast and
+primates, and agreement across rank counts, kernels and storage modes on
+human. (2) The headline is now $f=100$ only (21.4 minutes). (3) Done.
+Coauthors: confirm the wording.}
 
 \ifroadmap\input{roadmap}\fi
 

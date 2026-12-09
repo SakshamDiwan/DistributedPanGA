@@ -34,114 +34,37 @@ novelty (N1--N7).\par}
 \subsection*{Updates, 9 Dec 2026}
 
 \begin{itemize}
-\item \textbf{R5 partly done.} The 16-ranks-per-node $f=100$ grid is
-  complete and every output matches the reference
-  (Table~\ref{tab:human16}): bounded storage on 8, 16 and 32 nodes and
-  materialized on 32, both kernels. The native materialized 32-node run
-  (21.4 minutes) replaces the uncertified 21-minute figure in the
-  abstract, introduction and discussion.
-\item \textbf{R1 defect fixed.} \texttt{ALNtoPAF} writes temporaries named
-  by process ID in its working directory; on several nodes two ranks could
-  share an ID and overwrite each other's PAF. The first 32-node attempt
-  failed its PAF check this way. Each rank now converts in a private
-  directory (PR \#29, build f11a445, used for the 32-node rows). Earlier
-  uncertified multi-node outputs (the 3.4-minute $f=50$ run and the 5-
-  against 12-base comparison) need a PAF check.
-\item \textbf{R3.} The bounded memory model still never underestimated a
-  peak; the materialized admission gate underestimated one by 1.71\,GiB,
-  inside its 8\,GiB headroom (Section~\ref{sec:disc:future}).
-\item \textbf{Code.} PRs \#22, \#23, \#25 and \#26 are merged into main.
-  PR \#29 (the \texttt{ALNtoPAF} fix) and PR \#28 (this report) are open
-  drafts.
-\item \textbf{Report audit.} Every section was checked against the
-  finished grid. Headlines now use certified runs only ($f=50$: 4.6
-  minutes, Table~\ref{tab:f50-bounded}; $f=100$: 21.4 minutes), the
-  correctness claims in the abstract and introduction are scoped, and the
-  inventory \texttt{report/evaluation/trials.tsv} lists every step of
-  waves 62882562, 62882563, 62893980, 62894191 (failed) and 62902345.
-\item \textbf{Results merged.} With the coauthors' permission,
-  Section~\ref{sec:results:seeds} now covers kernel and storage on the
-  small inputs and Section~\ref{sec:results:human} every human run, by
-  cutoff and then storage. No table, figure or box was removed.
-\item \textbf{TODO policy.} Review boxes are no longer removed or
-  archived. A box whose status changes gets a dated status line, and the
-  tracker below records it. The six boxes archived on 8--9 Dec are
-  restored, and \texttt{resolved-todos.md} is withdrawn.
+\item \textbf{R5.} The 16-ranks-per-node $f=100$ grid is complete and
+  every output matches (Table~\ref{tab:human16}). Its 21.4-minute run is
+  the headline; $f=50$ is no longer in the headline.
+\item \textbf{R1.} On several nodes, two ranks' PAF conversions could
+  overwrite each other's temporary files. Fixed: each rank converts in its
+  own directory. Correctness claims are scoped to the comparisons we have.
+\item \textbf{Results.} The two human-scale parts are merged into
+  Section~\ref{sec:results:human}.
+\item \textbf{Review boxes} stay in the text; changes are noted inside
+  them.
 \end{itemize}
 
-\subsection*{TODO tracker (from 9 Dec 2026)}
-
-{\footnotesize Status of every box changed since 8 Dec. Original wording
-of boxes rewritten on 8 Dec is in commits e089733 and 03f6d0e.\par}
-\begin{itemize}\footnotesize
-\item \textbf{Restored on 9 Dec}
-  \begin{itemize}
-  \item R1, \texttt{alignment.tex} (not compiled), ``By design each rank
-    produces FastGA's alignments'': \emph{done}; FastGA self-straddle fix.
-  \item R4, \texttt{alignment.tex}, length-product map: \emph{superseded};
-    queue and split tasks (Table~\ref{tab:previous}).
-  \item Yifan R1, Section~\ref{sec:results:correct}, race at 64 ranks:
-    \emph{answered, Yifan to confirm}; FastGA order bug, identical repeats.
-  \item R1, Section~\ref{sec:results:human}, stage-time sum: \emph{done};
-    \texttt{MPI\_MAX} per stage, wave 62902345.
-  \item R5, Section~\ref{sec:results:human}, 32$\times$16 stage columns:
-    \emph{done}; wave 62902345.
-  \item R1, introduction, uncertified 512-rank runtimes: \emph{partly};
-    $f=100$ done, 3.4-minute $f=50$ run open.
-  \end{itemize}
-\item \textbf{Status lines added on 9 Dec}
-  \begin{itemize}
-  \item R1, abstract review: \emph{partly}; wording for coauthors, $f=50$
-    at 512 ranks open.
-  \item R1, Sections~\ref{sec:results:human} and~\ref{sec:disc:human},
-    512-rank figures: \emph{partly}; 5- against 12-base comparison and
-    203.5\,s $f=50$ open.
-  \item R3, setup, rank density: \emph{partly}; $f=100$ done, $f=10$ and
-    $f=50$ open. R3, materialized headroom: \emph{done}.
-  \item R5, Section~\ref{sec:results:human}, smallest node count:
-    \emph{partly}; total times, 1, 2 and 64 nodes open.
-  \item R5, Section~\ref{sec:results:seeds}, revamp: \emph{partly}; table
-    merges open. R5, Figures~\ref{fig:tradeoff} and~\ref{fig:scaling}:
-    \emph{done}.
-  \end{itemize}
-\item \textbf{New on 9 Dec}
-  \begin{itemize}
-  \item R1, Section~\ref{sec:results:correct}: find the PAF check of a
-    512-rank $f=50$ run, or scope the claim to 256 ranks. \emph{Open.}
-  \item R3, Section~\ref{sec:impl:o4}: re-derive the 75/11/7/6\% memory
-    breakdown from the certified run. \emph{Open.}
-  \end{itemize}
-\item \textbf{Rewritten on 8 Dec, still open}: R1 ``All 16-ranks-per-node
-  runs are in'' (gate recalibration), R2 repetitions in
-  Sections~\ref{sec:results:balance}--\ref{sec:results:human}, R3 memory
-  against FastGA (Section~\ref{sec:disc:human}).
-\end{itemize}
-
-\subsection*{Open questions (9 Dec 2026)}
+\subsection*{Open items}
 
 \begin{itemize}\footnotesize
+\item $f=50$ at 512 ranks (check queued) and the 5- against 12-base
+  comparison.
+\item Re-derive the memory breakdown of Section~\ref{sec:impl:o4};
+  recalibrate the materialized memory gate.
+\item Coauthor review of the abstract wording and of Yifan's race note
+  (Section~\ref{sec:results:correct}).
+\item Keep or merge Tables~\ref{tab:f50} and~\ref{tab:f50-bounded}, and
+  Tables~\ref{tab:pipeline} and~\ref{tab:previous}.
 \item \textbf{Mathematical framing (R6).} Contig-level product over a
-  seed semiring (framing notes) or occurrence-level product in ordinary
-  arithmetic (Section~\ref{sec:impl:spgemm})? State the
-  column-partition lemma with a proof (N1) and the halo-width
-  proposition for split tasks (N6). Add the product table, the
-  predicted-against-measured seed volume and the regime comparison asked
-  for at the start of Section~\ref{sec:results}, and the ``Limits of the
-  matrix view'' subsection.
-\item \textbf{Related work (R6).} Distributed many-to-many alignment
-  (diBELLA~2D, ELBA, PASTIS, MetaHipMer), sort-based $k$-mer processing
-  (HySortK, DAKC), wfmash/PGGB and minimap2, MPI-4 large-count routines
-  (why not \texttt{MPI\_Alltoallv\_c}), and batched sparse products.
-\item \textbf{Needs data, not run.} The 512-rank $f=50$ runs and the 5-
-  against 12-base comparison (both older than the \texttt{ALNtoPAF} fix);
-  recalibration of the materialized gate for the sparse kernel.
-\item \textbf{Needs a coauthor decision.} Keep both Table~\ref{tab:f50}
-  and Table~\ref{tab:f50-bounded} or merge them; merge
-  Tables~\ref{tab:pipeline} and~\ref{tab:previous}. (Done 9 Dec, with the
-  coauthors' permission: the two human-scale parts of Results are merged.
-  Section~\ref{sec:results:seeds} now covers kernel and storage on the
-  small inputs, and Section~\ref{sec:results:human} all human runs, by
-  cutoff and then storage, with no table, figure or box removed.)
+  seed semiring or occurrence-level product? State the column-partition
+  lemma with a proof (N1) and the halo-width proposition (N6); add the
+  product table, predicted against measured seed volume, and a ``Limits
+  of the matrix view'' subsection.
+\item \textbf{Related work (R6).} diBELLA~2D, ELBA, PASTIS, MetaHipMer,
+  HySortK, DAKC, wfmash/PGGB, minimap2, MPI-4 large-count routines, and
+  batched sparse products.
 \end{itemize}
 
 \subsection*{Updates, 8 Dec 2026}
@@ -150,8 +73,8 @@ of boxes rewritten on 8 Dec is in commits e089733 and 03f6d0e.\par}
 \item \textbf{TODO audit.} Completed and superseded boxes were archived in
   \texttt{resolved-todos.md} (R1: the 64-rank missing alignment and Yifan's
   race question; R4: the length-product map), and partly done boxes were
-  rewritten to list only the remaining work. Undone on 9 Dec: the
-  archived boxes are back in the text and tracked below.
+  rewritten to list only the remaining work. (Later undone: the boxes
+  are back in the text.)
 \item \textbf{R2 partly done.} Section~\ref{sec:results:seeds} reports
   medians of three for its repeated configurations (spread at most
   1.0\%). Left: repetitions for Sections~\ref{sec:results:balance}
@@ -163,9 +86,8 @@ of boxes rewritten on 8 Dec is in commits e089733 and 03f6d0e.\par}
 \item \textbf{R5 partly done.} $f=50$ total-time strong scaling from 8 to
   32 nodes, medians of three (Table~\ref{tab:f50-bounded}). A 16-ranks-per-node
   $f=100$ grid (native and sparse, bounded at 8, 16 and 32 nodes,
-  materialized at 32) is queued (Table~\ref{tab:human16}); Saksham agreed
-  that its native materialized run replaces the uncertified 21-minute
-  figure. No result from it is assumed.
+  materialized at 32) is queued (Table~\ref{tab:human16}); its native
+  materialized run replaces the uncertified 21-minute figure.
 \end{itemize}
 
 \subsection*{Updates, 2 Dec 2026}

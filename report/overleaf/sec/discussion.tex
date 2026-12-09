@@ -77,10 +77,8 @@ input produces 10.6\,TiB of seeds and FastGA runs out of memory on a
 minutes (Tables~\ref{tab:f50-bounded} and~\ref{tab:human16}).\todo[R1]{The 21-minute figure is to be replaced by the native
 materialized 32-node, 16-rank run of Table~\ref{tab:human16} once it passes;
 the 3.4-minute $f=50$ figure is still uncertified.
-\par\smallskip\textbf{Status 9 Dec.} $f=100$ done (21.4 minutes). The text
-now uses the certified $f=50$ median (4.6 minutes, sparse product, bounded,
-eight ranks per node); the 3.4-minute run is still unverified and older
-than the \texttt{ALNtoPAF} fix (PR \#29).} With bounded seed epochs at 16 ranks per node it runs $f=100$ on 8,
+\par\smallskip\textbf{Update.} $f=100$ done (21.4 minutes); $f=50$ uses the verified
+4.6-minute median.} With bounded seed epochs at 16 ranks per node it runs $f=100$ on 8,
 16 and 32 nodes in 74, 41 and 22 minutes with the native merge, at node
 peaks of 216, 204 and 183\,GiB and 94\% parallel efficiency from 16 to 32
 nodes (Table~\ref{tab:human16}), and $f=50$ on 8 nodes in 16 minutes
