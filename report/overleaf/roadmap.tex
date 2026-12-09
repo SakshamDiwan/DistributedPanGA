@@ -59,6 +59,10 @@ novelty (N1--N7).\par}
   correctness claims in the abstract and introduction are scoped, and the
   inventory \texttt{report/evaluation/trials.tsv} lists every step of
   waves 62882562, 62882563, 62893980, 62894191 (failed) and 62902345.
+\item \textbf{Results merged.} With the coauthors' permission,
+  Section~\ref{sec:results:seeds} now covers kernel and storage on the
+  small inputs and Section~\ref{sec:results:human} every human run, by
+  cutoff and then storage. No table, figure or box was removed.
 \item \textbf{TODO policy.} Review boxes are no longer removed or
   archived. A box whose status changes gets a dated status line, and the
   tracker below records it. The six boxes archived on 8--9 Dec are
@@ -80,7 +84,7 @@ of boxes rewritten on 8 Dec is in commits e089733 and 03f6d0e.\par}
     \emph{answered, Yifan to confirm}; FastGA order bug, identical repeats.
   \item R1, Section~\ref{sec:results:human}, stage-time sum: \emph{done};
     \texttt{MPI\_MAX} per stage, wave 62902345.
-  \item R5, Section~\ref{sec:results:seeds}, 32$\times$16 stage columns:
+  \item R5, Section~\ref{sec:results:human}, 32$\times$16 stage columns:
     \emph{done}; wave 62902345.
   \item R1, introduction, uncertified 512-rank runtimes: \emph{partly};
     $f=100$ done, 3.4-minute $f=50$ run open.
@@ -133,12 +137,11 @@ of boxes rewritten on 8 Dec is in commits e089733 and 03f6d0e.\par}
   recalibration of the materialized gate for the sparse kernel.
 \item \textbf{Needs a coauthor decision.} Keep both Table~\ref{tab:f50}
   and Table~\ref{tab:f50-bounded} or merge them; merge
-  Tables~\ref{tab:pipeline} and~\ref{tab:previous}. Sections~\ref{sec:results:human}
-  and~\ref{sec:results:seeds} overlap: the $f=100$ 32-node run appears in
-  both, and $f=50$ has a materialized table in one and a bounded table in
-  the other. Merging them into one human-scale subsection (cutoff, then
-  storage) would lose nothing, but it moves coauthor-written text, so it
-  is proposed, not done.
+  Tables~\ref{tab:pipeline} and~\ref{tab:previous}. (Done 9 Dec, with the
+  coauthors' permission: the two human-scale parts of Results are merged.
+  Section~\ref{sec:results:seeds} now covers kernel and storage on the
+  small inputs, and Section~\ref{sec:results:human} all human runs, by
+  cutoff and then storage, with no table, figure or box removed.)
 \end{itemize}
 
 \subsection*{Updates, 8 Dec 2026}
