@@ -50,7 +50,9 @@ counts, seed generators and storage modes
 through a dynamic queue using a cost estimate per task, and very large
 tasks are split across ranks, so the slowest rank's aligning time is at
 most 1.05 times the average. On 90 human chromosome-6 haplotypes
-(15.5\,Gbp) at $f=100$, which FastGA cannot run on one node, \sys{}
+(15.5\,Gbp), \sys{} finishes $f=50$ in 2.95 minutes on 32 nodes with 16
+ranks each (sparse seed product, bounded epochs), 84 times faster than
+FastGA on one node. At $f=100$, which FastGA cannot run on one node, it
 finishes in 19.4 minutes on 32 nodes with 16 ranks each (sparse seed
 product, all seeds in memory). With bounded epochs it takes 21.2 minutes
 with 63\% less memory on the fullest node, runs the same input on 8 nodes
@@ -60,9 +62,8 @@ figure is to be replaced by the native materialized 32-node, 16-rank run of
 Table~\ref{tab:human16} once it passes; the
 3.4-minute $f=50$ figure still needs its job record and PAF check
 (Section~\ref{sec:results:human}).
-\par\smallskip\textbf{Update.} $f=100$ done (19.4 minutes, sparse product). $f=50$ is no longer in the
-headline; it stays in Section~\ref{sec:results:human}, and a 512-rank
-check of it is queued.}
+\par\smallskip\textbf{Update.} $f=100$ done (19.4 minutes, sparse product). $f=50$ done: 2.95 minutes on 512 ranks, output
+verified; it replaces the 3.4-minute figure.}
 
 \framing{\textbf{Suggested contribution list.}
 (1) A formulation of all-pairs pangenome seeding with adaptive seeds as a
