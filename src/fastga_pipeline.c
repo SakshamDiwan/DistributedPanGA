@@ -16,6 +16,7 @@
 #include "fastga_pipeline.h"
 #include "kmer_adapter.h"
 #include "task_plan.h"
+#include "seed_band.h"
 
 // constants.h (pulled in via kmer_adapter.h -> record.h) defines KMER as the
 // integer literal 40. FastGA's pipeline uses KMER as a runtime int variable.
@@ -43,7 +44,7 @@ extern int rmsd_sort(uint8 *array, int64 nelem, int rsize, int ksize,
 
 #define MAX_INT64    0x7fffffffffffffffll
 #define TSPACE       100
-#define BUCK_SHIFT   6
+#define BUCK_SHIFT   PGA_BAND_SHIFT
 #define BUCK_WIDTH   64
 #define BUCK_ANTI    128
 #define BOX_FUZZ     10
@@ -1581,16 +1582,12 @@ void stageb_end(void)
 // Band (diagonal >> BUCK_SHIFT) of a stored seed, computed exactly as
 // reimport_thread does. The strand comes from bit 7 of the LCP byte.
 int64 stageb_seed_band(const uint8 *seed)
-{ int64 ipost = 0, jpost = 0, diag;
+{ int64 ipost = 0, jpost = 0;
   int   comp  = (seed[0] & 0x80) != 0;
 
   memcpy(&ipost,seed+1,A_POSITION_BYTES);
   memcpy(&jpost,seed+1+A_POSITION_BYTES+A_CONTIG_STRAND_BYTES,B_POSITION_BYTES);
-  if (comp)
-    diag = MAXDAG - (ipost + jpost);
-  else
-    diag = BMXPOS + (ipost - jpost);
-  return (diag >> BUCK_SHIFT);
+  return seed_position_band(comp,ipost,jpost,BMXPOS,MAXDAG);
 }
 
 // Clean-up (step 6) of one giant: raw alignments of all its window groups, joined in
