@@ -28,6 +28,7 @@ Current results live in `tests/RESULTS.md`. Summary: **42,471 checks,
 | Regression | R-02 | `test_exchange_plan` | **fixed**, markers removed |
 | Regression | R-05 | `test_run_cmd` | **fixed**, passing |
 | Regression | R-06 | `test_chunked_exchange`, `test_chunked_mpi` (MPI tier) | **fixed**, passing |
+| Regression | R-07 | `test_run_cmd` | **fixed**, passing |
 | Regressions | R-03, R-04 | — | done, **xfail** (4 + 1 assertions) |
 | Regression | R-01 | `test_stage2` | written; needs an allocation |
 | End-to-end | Z-01, Z-02 | — | blocked: no fixtures, no FastGA tools |
@@ -303,6 +304,33 @@ the third wrapped negative, so MPI would have read outside the send buffer. The
 
 **Fixed** by the cumulative guard in `plan_byte_exchange`. The marker was
 removed only after XPASS flagged it, which confirmed the test had real power.
+
+### R-07 · Converter temporaries collide across nodes — **FIXED**
+
+**Was:** each rank ran `ALNtoPAF` in the shared run directory. `ALNtoPAF` splits
+its work over threads that write `_paf.<pid>.<thread>.paf` in the current
+directory (opened `w+`, then unlinked), and PIDs repeat across nodes. Observed in
+job 62894191 (hsapiens90.chr6, f=100, 32 nodes × 16 ranks): ranks 44 and 82,
+and 366 and 396, each on different nodes with near-identical PIDs, overwrote
+each other's output. The PAF had 7,856 duplicated rows, 7,291 lost rows and 13
+spliced lines (net +582); no alignment was created or changed.
+
+**Fixed** by `run_with_timeout_in` (`src/run_cmd.c`): the child enters the rank's
+private scratch directory (`SORT_PATH`) before exec. The `.1aln` path is made
+absolute; the PAF and stderr paths are still opened by the caller.
+
+**Test** (`test_run_cmd`): two concurrent children write different content to
+the same temporary name. In one shared directory the second overwrites the
+first (control, so the test has power). In private directories each reads back
+its own content. Also: the child runs in the workdir, the caller's directory is
+unchanged, and a missing workdir exits 126. Against the old runner the
+private-directory checks fail.
+
+**Also checked by hand** (not in `make test`; needs FastGA and fixtures): real
+`ALNtoPAF` on two different `.1aln` files, forced to one PID with an
+`LD_PRELOAD` shim that also delays the unlink. Through the old path both
+outputs were corrupt; through `run_with_timeout_in` with private directories
+both matched their baselines exactly.
 
 ### R-05 · External converter hang, discarded stderr, failure ignored — **FIXED**
 

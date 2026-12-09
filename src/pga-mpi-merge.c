@@ -1746,10 +1746,18 @@ int main(int argc, char *argv[])
     snprintf(paf_path, sizeof(paf_path), "out.rank%d.paf", my_rank);
     snprintf(err_path, sizeof(err_path), "out.rank%d.alntopaf.err", my_rank);
     double conv_limit = alntopaf_timeout_from_env(600.0);
-    char *conv_argv[] = { "ALNtoPAF", aln_path, NULL };
-    fprintf(stderr, "[merge] rank %d: ALNtoPAF %s > %s 2> %s (limit %.0f s)\n",
-            my_rank, aln_path, paf_path, err_path, conv_limit);
-    RunResult conv = run_with_timeout(conv_argv, paf_path, err_path, conv_limit, 10.0);
+    // ALNtoPAF writes per-thread temporaries "_paf.<pid>.<thread>.paf" in its
+    // current directory. Run it in this rank's private scratch directory: in a
+    // shared directory two ranks on different nodes with the same PID open the
+    // same temporaries and overwrite each other's output (R-07, job 62894191).
+    char *aln_abs = realpath(aln_path, NULL);
+    if (aln_abs == NULL) { perror("realpath .1aln"); MPI_Abort(MPI_COMM_WORLD, 1); }
+    char *conv_argv[] = { "ALNtoPAF", aln_abs, NULL };
+    fprintf(stderr, "[merge] rank %d: ALNtoPAF %s > %s 2> %s (limit %.0f s, in %s)\n",
+            my_rank, aln_abs, paf_path, err_path, conv_limit, SORT_PATH);
+    RunResult conv = run_with_timeout_in(conv_argv, SORT_PATH, paf_path, err_path,
+                                         conv_limit, 10.0);
+    free(aln_abs);
     int conv_failed = (conv.status != RUN_OK);
     if (conv_failed)
     {
