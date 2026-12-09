@@ -123,7 +123,7 @@ test-record-split:
 
 test: test-record-split test-extract test-extract-window test-lcp-sort \
       test-dsort test-assign test-adapter test-exchange-plan test-run-cmd \
-      test-chunked-exchange
+      test-chunked-exchange test-native-seed-rows
 
 # Slow paths (production allocation growth) plus the sanitizers.
 test-asan:
@@ -170,6 +170,14 @@ test-adapter:
 	    tests/support/synth_gdb.c src/kmer_adapter.c src/record.c src/tables.c \
 	    $(TEST_GDBLIB) $(LIBS)
 	tests/bin/test_adapter
+
+test-native-seed-rows:
+	@mkdir -p tests/bin
+	gcc $(TEST_CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
+	    -o tests/bin/test_native_seed_rows tests/unit/test_native_seed_rows.c \
+	    src/fastga_pipeline.c src/kmer_adapter.c src/spgemm_seed.c src/task_plan.c \
+	    lib/gene_core.c $(LIBS)
+	tests/bin/test_native_seed_rows
 
 test-exchange-plan:
 	@mkdir -p tests/bin

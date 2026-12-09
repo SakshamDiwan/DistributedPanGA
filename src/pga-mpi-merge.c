@@ -881,11 +881,64 @@ static void cleanup_giants(const GroupResults *gr, int world_size, int rank,
 //  10. la_sort + la_merge
 // ---------------------------------------------------------------------------
 typedef struct {
+    const SeedOccurrences *occ;
+    KmerStreamAdapter *adapter;
+    PayloadLayout *layout;
+    SeedFactors *factors;       // NULL selects the native adaptamer merge
+    int64 genome_bases;
+    SeedRow *rows;              // bounded mode only, stable within each anchor
+    size_t *offsets;
+    uint8_t *depth;
+} SeedProvider;
+
+static void provider_full_pass(SeedProvider *provider, int64_t *counts, uint8_t *output)
+{
+    if (provider->factors)
+        seed_product(provider->factors, provider->occ, counts, output);
+    else
+        self_adaptamer_merge(provider->adapter, provider->layout, provider->genome_bases);
+}
+
+static void provider_prepare_epochs(SeedProvider *provider, int rank)
+{
+    double started = now_s();
+    provider->offsets = calloc((size_t)NCONTS + 1, sizeof(*provider->offsets));
+    if (!provider->offsets) MPI_Abort(MPI_COMM_WORLD, 6);
+    if (provider->factors) {
+        free(provider->adapter->cumulative_count_by_prefix);
+        provider->adapter->cumulative_count_by_prefix = NULL;
+        provider->rows = seed_anchor_rows(provider->factors, provider->occ, provider->offsets);
+        provider->depth = provider->factors->length;
+        provider->factors->length = NULL;  // the row view already has the selected interval
+        seed_factors_free(provider->factors);
+    } else {
+        size_t n = provider->occ->n;
+        provider->depth = calloc(n ? n : 1, sizeof(*provider->depth));
+        if (!provider->depth) MPI_Abort(MPI_COMM_WORLD, 6);
+        provider->rows = native_seed_rows(provider->adapter, provider->layout,
+                                          provider->offsets, provider->depth);
+        free(provider->adapter->cumulative_count_by_prefix);
+        provider->adapter->cumulative_count_by_prefix = NULL;
+    }
+    if (!provider->rows) MPI_Abort(MPI_COMM_WORLD, 6);
+    fprintf(stderr, "[seed-index] rank=%d rows=%zu depth_bytes=%zu row_bytes=%zu build_s=%.6f\n",
+            rank, provider->offsets[NCONTS], provider->occ->n,
+            provider->offsets[NCONTS] * sizeof(*provider->rows), now_s() - started);
+}
+
+static void provider_release(SeedProvider *provider)
+{
+    if (provider->factors) seed_factors_free(provider->factors);
+    free(provider->rows);
+    free(provider->offsets);
+    free(provider->depth);
+    free_kmer_adapter(provider->adapter, provider->layout);
+}
+
+typedef struct {
     TaskPlan plan;              // borrowed slice of the globally costed plan
     int64_t first_task, budget;
     const int64_t *counts;
-    const ProductRow *rows;
-    const size_t *offsets;
     const int32_t *index;
     int first, last;
 } SeedEpoch;
@@ -896,8 +949,7 @@ typedef struct {
     int64 *offsets;
 } SharedGenome;
 
-static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
-                             GDB *gdb, KmerStreamAdapter *kmer_table, PayloadLayout *payload_layout,
+static void align_with_queue(SeedProvider *provider, GDB *gdb,
                              int my_rank, int world_size, SeedEpoch *epoch, SharedGenome *genome)
 {
     const int seed_bytes = 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES;
@@ -981,19 +1033,17 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
         }
         SeedRange range = {epoch->index, epoch->first_task, epoch->first_task+n, end, 0};
         if (n) {
-            size_t lo = epoch->offsets[plan.tasks[0].anchor];
-            size_t hi = epoch->offsets[plan.tasks[n-1].anchor+1];
-            seed_fill_rows(factors, occ, epoch->rows+lo, hi-lo, &range, cursor, my_seeds);
+            size_t lo = provider->offsets[plan.tasks[0].anchor];
+            size_t hi = provider->offsets[plan.tasks[n-1].anchor+1];
+            seed_fill_rows(provider->depth, provider->occ, provider->rows+lo, hi-lo,
+                           &range, cursor, my_seeds);
         }
         if (range.failed || memcmp(cursor,end,n*sizeof(*end))) MPI_Abort(MPI_COMM_WORLD, 6);
         free(end); free(cursor);
-    } else if (factors) {
-        seed_product(factors, occ, my_counts, my_seeds);
     } else {
-        self_adaptamer_merge(kmer_table, payload_layout, gdb->seqtot);
+        provider_full_pass(provider, my_counts, my_seeds);
     }
     double fill_seconds = now_s() - fill_start;
-    if (factors && !epoch) seed_factors_free(factors);
     fprintf(stderr, "[seed-fill] rank=%d fill_s=%.6f tasks=%lld seeds=%lld\n",
             my_rank, fill_seconds, (long long)plan.ntasks, (long long)my_nseeds);
     Seed_Fill_Base   = NULL;
@@ -1008,7 +1058,7 @@ static void align_with_queue(SeedFactors *factors, const SeedOccurrences *occ,
         }
     }
     free(my_counts);
-    if (!epoch) free_kmer_adapter(kmer_table, payload_layout);
+    if (!epoch) provider_release(provider);
     // Later epochs are inside the same alignment stage. Resetting VmHWM here
     // would erase the preceding epoch's worker peak.
     if (!epoch || epoch->first) mem_stage_end(MEM_MERGE);
@@ -1306,33 +1356,25 @@ static int cmp_unit_priority(const void *x, const void *y)
     return (a->priority>b->priority)-(a->priority<b->priority);
 }
 
-static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
-                          KmerStreamAdapter *adapter, PayloadLayout *layout,
-                          int rank, int ranks, int64_t budget, int plan_only, SharedGenome *genome)
+static void align_bounded(SeedProvider *provider, GDB *gdb, int rank, int ranks,
+                          int64_t budget, int plan_only, SharedGenome *genome)
 {
-    if (!f) {
-        fprintf(stderr,"PGA_SEED_EPOCH_BYTES requires PGA_SEED_KERNEL=spgemm\n");
-        MPI_Abort(MPI_COMM_WORLD,6);
-    }
     int64_t *counts=Task_Seed_Counts;
     Task_Seed_Counts=NULL;
-    const int width=1+2*(occ->pos_bytes+occ->contig_bytes);
+    const int width = 1 + A_PAYLOAD_BYTES + B_PAYLOAD_BYTES;
     TaskPlan global;
     build_task_plan(&global,counts,ranks);
     size_t slots=2*(size_t)NCONTS*NCONTS;
     if (slots>INT32_MAX) MPI_Abort(MPI_COMM_WORLD,6);
     int32_t *index=calloc(slots,sizeof(*index));
-    size_t *offsets=calloc((size_t)NCONTS+1,sizeof(*offsets));
     double *cost=calloc(global.ntasks+1,sizeof(*cost));
-    if (!index || !offsets || !cost) MPI_Abort(MPI_COMM_WORLD,6);
+    if (!index || !cost) MPI_Abort(MPI_COMM_WORLD,6);
     for (int64_t t=0; t<global.ntasks; t++) index[task_count_index(global.tasks+t)]=t;
-    free(adapter->cumulative_count_by_prefix);
-    adapter->cumulative_count_by_prefix=NULL;
-    ProductRow *rows=seed_anchor_rows(f,occ,offsets);
-    if (!rows) MPI_Abort(MPI_COMM_WORLD,6);
+    provider_prepare_epochs(provider, rank);
     if (plan_only) node_mem_mark("epoch_index");
     double start=now_s();
-    prefix_band_costs(f,occ,rows,offsets,BMXPOS,MAXDAG,index,ranks,COST_CAP,cost);
+    seed_band_costs(provider->depth, provider->occ, provider->rows, provider->offsets,
+                    BMXPOS, MAXDAG, index, ranks, COST_CAP, cost);
     MPI_Allreduce(MPI_IN_PLACE,cost,(int)global.ntasks,MPI_DOUBLE,MPI_SUM,MPI_COMM_WORLD);
     if (plan_only) node_mem_mark("epoch_histogram");
     task_plan_set_costs(&global,cost);
@@ -1408,15 +1450,16 @@ static void align_bounded(SeedFactors *f, const SeedOccurrences *occ, GDB *gdb,
             item.first-=first; item.last-=first;
             plan.items[i-lo]=item;
         }
-        SeedEpoch epoch={plan,first,budget,counts,rows,offsets,index,e==0,e+1==epochs};
-        align_with_queue(f,occ,gdb,adapter,layout,rank,ranks,&epoch,genome);
+        SeedEpoch epoch={plan,first,budget,counts,index,e==0,e+1==epochs};
+        align_with_queue(provider,gdb,rank,ranks,&epoch,genome);
     }
     if (sizes && (ferror(sizes) || fclose(sizes))) MPI_Abort(MPI_COMM_WORLD,6);
     if (plan_only)
         fprintf(stderr,"[epoch-plan] rank=%d seeds=%lld peak_producer_bytes=%lld\n",
                 rank,(long long)local_seeds,(long long)(local_peak*width));
-    free(cuts); free(units); free(counts); free(index); free(rows); free(offsets);
-    task_plan_free(&global); seed_factors_free(f); free_kmer_adapter(adapter,layout);
+    free(cuts); free(units); free(counts); free(index);
+    task_plan_free(&global);
+    provider_release(provider);
 }
 
 int main(int argc, char *argv[])
@@ -1613,6 +1656,8 @@ int main(int argc, char *argv[])
                            ADAPTER_ENTRY_BYTES, ENTRY_MASK_BYTE_OFFSET, A_POSITION_BYTES,
                            A_CONTIG_STRAND_BYTES, NCONTS, SOFT_MASK};
     SeedFactors factors = {0};
+    SeedProvider provider = { .occ = &occ, .adapter = &kmer_table, .layout = &payload_layout,
+                              .factors = use_product ? &factors : NULL, .genome_bases = gdb->seqtot };
     double build_s = 0;
     double t0 = now_s();
     if (use_product) {
@@ -1622,10 +1667,8 @@ int main(int argc, char *argv[])
         }
         build_s = now_s() - t0;
         t0 = now_s();
-        seed_product(&factors, &occ, Task_Seed_Counts, NULL);
-    } else {
-        self_adaptamer_merge(&kmer_table, &payload_layout, gdb->seqtot);
     }
+    provider_full_pass(&provider, Task_Seed_Counts, NULL);
     double t_merge_core = now_s() - t0;
     fprintf(stderr, "[seed-count] rank=%d kernel=%s build_s=%.6f factor_bytes=%zu count_s=%.6f\n",
             my_rank, kernel, build_s, factors.bytes, t_merge_core);
@@ -1681,11 +1724,9 @@ int main(int argc, char *argv[])
     MPI_Bcast(&plan_only,1,MPI_INT,ROOT,MPI_COMM_WORLD);
     SharedGenome shared_genome;
     if (epoch_budget)
-        align_bounded(use_product ? &factors : NULL,&occ,gdb,&kmer_table,&payload_layout,
-                      my_rank,world_size,epoch_budget,plan_only,&shared_genome);
+        align_bounded(&provider, gdb, my_rank, world_size, epoch_budget, plan_only, &shared_genome);
     else
-        align_with_queue(use_product ? &factors : NULL,&occ,gdb,&kmer_table,&payload_layout,
-                         my_rank,world_size,NULL,&shared_genome);
+        align_with_queue(&provider, gdb, my_rank, world_size, NULL, &shared_genome);
     if (plan_only) {
         if (Pair_Task_File) fclose(Pair_Task_File);
         Close_GDB(gdb); rmdir(SORT_PATH); free(SORT_PATH);

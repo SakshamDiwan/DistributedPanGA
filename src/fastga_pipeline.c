@@ -107,10 +107,18 @@ typedef struct {
 } Range;
 
 typedef struct {
+    size_t *offsets;
+    size_t *next;
+    uint8_t *depth;
+    SeedRow *rows;
+} NativeRows;
+
+typedef struct {
     KmerStreamAdapter *kmer_table;
     int          tid;
     int          pbeg, pend;
     uint8       *cache;
+    NativeRows  *row_index;
     int64        nhits;
     int64        tseed;
 } SP;
@@ -241,7 +249,7 @@ void *new_self_merge_thread(void *args)
   uint8 *cache     = parm->cache;
   KmerStreamAdapter *kmer_table = parm->kmer_table;
 
-  int64   tbeg, tend;
+  int64   tbeg, tend, group_first = 0;
   int     cpre;
   uint8  *ctop, *suf1;
   int     kbyte, kfreq;
@@ -278,7 +286,7 @@ void *new_self_merge_thread(void *args)
         { uint8 *cp;
           int    i;
 
-          if (VERBOSE && tid == 0)
+          if (VERBOSE && tid == 0 && !parm->row_index)
             { if (tbeg == tend)
                 pcnt = 100;
               else
@@ -294,6 +302,7 @@ void *new_self_merge_thread(void *args)
             break;
 
           cpre = kmer_table->current_prefix;
+          group_first = kmer_table->current_entry_index;
           for (cp = cache; kmer_table->current_prefix == cpre; cp += kbyte)
             { memcpy(cp,kmer_table->current_entry,kbyte);
               Next_Kmer_Entry(kmer_table);
@@ -342,6 +351,22 @@ void *new_self_merge_thread(void *args)
       if (hgh >= top) continue;
       if (SOFT_MASK) mlen = plen;
       if (suf1[ENTRY_MASK_BYTE_OFFSET] >= mlen) continue;
+
+      if (parm->row_index)
+        { NativeRows *index = parm->row_index;
+          size_t anchor = 0;
+          memcpy(&anchor,suf1+ENTRY_PAYLOAD_OFFSET+A_POSITION_BYTES,A_CONTIG_STRAND_BYTES);
+          anchor &= ((size_t) 1 << (8*A_CONTIG_STRAND_BYTES-1))-1;
+          if (!index->rows)
+            index->offsets[anchor+1]++;
+          else
+            { size_t i = group_first + (suf1-cache)/kbyte;
+              index->depth[i] = plen;
+              index->rows[index->next[anchor]++] =
+                (SeedRow) { i, (uint32_t)((suf1-low)/kbyte), (uint32_t)((hgh-low)/kbyte) };
+            }
+          continue;
+        }
 
       { int       isign, jsign;
         uint8    *p, *pay1;
@@ -433,6 +458,7 @@ void self_adaptamer_merge(KmerStreamAdapter *kmer_table, PayloadLayout *payload_
 
   for (i = 0; i < NTHREADS; i++)
     { parm[i].tid   = i;
+      parm[i].row_index = NULL;
       parm[i].cache = cache + i * (payload_layout->largest_prefix_group_num_entries+1) * ADAPTER_ENTRY_BYTES;
     }
 
@@ -463,6 +489,36 @@ void self_adaptamer_merge(KmerStreamAdapter *kmer_table, PayloadLayout *payload_
                      nhits,(1.*tseed)/nhits,(1.*nhits)/g1len);
       fflush(stderr);
     }
+}
+
+// Build the stable anchor index with two prefix-only walks using one cache.
+SeedRow *native_seed_rows(KmerStreamAdapter *table, const PayloadLayout *layout,
+                          size_t *offsets, uint8_t *depth)
+{ size_t cache_entries = (size_t)layout->largest_prefix_group_num_entries + 1;
+  if (cache_entries > SIZE_MAX/(size_t)table->entry_bytes) return NULL;
+  uint8 *cache = malloc(cache_entries * table->entry_bytes);
+  if (!cache) return NULL;
+
+  NativeRows index = { .offsets = offsets, .depth = depth };
+  SP parm = { .kmer_table = table, .pend = 0xffff, .cache = cache, .row_index = &index };
+  new_self_merge_thread(&parm);
+  for (int a = 0; a < NCONTS; a++) offsets[a+1] += offsets[a];
+
+  size_t n = offsets[NCONTS];
+  if (n <= SIZE_MAX/sizeof(*index.rows))
+    index.rows = malloc((n ? n : 1)*sizeof(*index.rows));
+  index.next = malloc((size_t)NCONTS*sizeof(*index.next));
+  if (!index.rows || !index.next)
+    { free(index.rows);
+      index.rows = NULL;
+    }
+  else
+    { memcpy(index.next,offsets,(size_t)NCONTS*sizeof(*index.next));
+      new_self_merge_thread(&parm);
+    }
+  free(index.next);
+  free(cache);
+  return index.rows;
 }
 
 // ============================================================================
