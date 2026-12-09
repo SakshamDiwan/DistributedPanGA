@@ -1232,6 +1232,23 @@ static void align_with_queue(SeedProvider *provider, GDB *gdb,
     MPI_Barrier(MPI_COMM_WORLD);
     double t_share = now_s() - t0;
 
+    const char *profile_env = getenv("PGA_QUEUE_PROFILE");
+    int profile_queue = profile_env && !strcmp(profile_env, "1");
+    FILE *profile_items = NULL;
+    uint64_t *target_bytes = NULL;
+    double claim_issue = 0, locate_issue = 0, fetch_issue = 0;
+    uint64_t payload_gets = 0;
+    int64_t epoch_first = epoch ? epoch->first_task : 0;
+    if (profile_queue) {
+        char path[64];
+        snprintf(path, sizeof(path), "queue-perf.rank%d.tsv", my_rank);
+        profile_items = fopen(path, epoch && !epoch->first ? "a" : "w");
+        target_bytes = calloc((size_t) world_size, sizeof(*target_bytes));
+        if (!profile_items || !target_bytes) MPI_Abort(MPI_COMM_WORLD, 1);
+        if (!epoch || epoch->first)
+            fputs("epoch_first\titem\tkind\tfirst_task\tlast_task\tcore_lo\tcore_hi\t"
+                  "est_band_cost\tservice_s\tpayload_bytes\n", profile_items);
+    }
     double t_fetch = 0, t_align = 0, t_claim = 0, t_locate = 0;
     int64_t fetched_bytes = 0, my_items = 0, max_item = 0;
     uint8 *item_buf = NULL;
@@ -1243,6 +1260,7 @@ static void align_with_queue(SeedProvider *provider, GDB *gdb,
         double tc = now_s();
         const int64_t one = 1;
         MPI_Fetch_and_op(&one, &i, MPI_INT64_T, ROOT, 0, MPI_SUM, counter_win);
+        if (profile_queue) claim_issue += now_s() - tc;
         MPI_Win_flush(ROOT, counter_win);
         t_claim += now_s() - tc;
         if (i >= nqueue) break;
@@ -1250,6 +1268,7 @@ static void align_with_queue(SeedProvider *provider, GDB *gdb,
         double tl = now_s();                // where item i's seeds are on every rank
         for (int r = 0; r < world_size; r++)
             MPI_Get(item_entries + 2 * (size_t) r, 2, MPI_INT64_T, r, (MPI_Aint) (2 * i), 2, MPI_INT64_T, item_win);
+        if (profile_queue) locate_issue += now_s() - tl;
         MPI_Win_flush_all(item_win);
         t_locate += now_s() - tl;
         int64_t total = 0;
@@ -1270,15 +1289,19 @@ static void align_with_queue(SeedProvider *provider, GDB *gdb,
         int64_t pos = 0;
         for (int r = 0; r < world_size; r++) {
             int64_t s = item_entries[2 * (size_t) r], len = item_entries[2 * (size_t) r + 1];
+            if (profile_queue) target_bytes[r] += (uint64_t)len;
             while (len > 0) {               // MPI counts are int: at most 1 GiB per Get
                 int n = (int) (len < ((int64_t) 1 << 30) ? len : ((int64_t) 1 << 30));
                 if (file_mode)
                     seed_spool_read(&spool, s, item_buf + pos, n);
-                else
+                else {
                     MPI_Get(item_buf + pos, n, MPI_BYTE, r, (MPI_Aint) s, n, MPI_BYTE, seed_win);
+                    if (profile_queue) payload_gets++;
+                }
                 pos += n; s += n; len -= n;
             }
         }
+        if (profile_queue) fetch_issue += now_s() - tf;
         if (!file_mode) MPI_Win_flush_all(seed_win);
         t_fetch += now_s() - tf;
         fetched_bytes += total;
@@ -1292,7 +1315,36 @@ static void align_with_queue(SeedProvider *provider, GDB *gdb,
             keep_group_result(&group_results, queue[i].giant, queue[i].group);
         } else
             stageb_process(item_buf, total);
-        t_align += now_s() - ta;
+        double service = now_s() - ta;
+        t_align += service;
+        if (profile_queue) {
+            const QItem *q = queue + i;
+            fprintf(profile_items, "%lld\t%lld\t%s\t%lld\t%lld\t%lld\t%lld\t%.0f\t%.9f\t%lld\n",
+                    (long long)epoch_first, (long long)i, q->giant < 0 ? "batch" : "giant-window",
+                    (long long)(epoch_first + q->first), (long long)(epoch_first + q->last),
+                    (long long)q->lo, (long long)q->hi, q->est, service, (long long)total);
+        }
+    }
+    if (profile_queue) {
+        int ok = !ferror(profile_items);
+        if (fclose(profile_items) || !ok) MPI_Abort(MPI_COMM_WORLD, 1);
+        char path[64];
+        snprintf(path, sizeof(path), "queue-targets.rank%d.tsv", my_rank);
+        FILE *targets = fopen(path, epoch && !epoch->first ? "a" : "w");
+        if (!targets) MPI_Abort(MPI_COMM_WORLD, 1);
+        if (!epoch || epoch->first) fputs("epoch_first\ttarget_rank\tpayload_bytes\n", targets);
+        for (int r = 0; r < world_size; r++)
+            fprintf(targets, "%lld\t%d\t%llu\n", (long long)epoch_first, r, (unsigned long long)target_bytes[r]);
+        ok = !ferror(targets);
+        if (fclose(targets) || !ok) MPI_Abort(MPI_COMM_WORLD, 1);
+        free(target_bytes);
+        fprintf(stderr, "[queue-rma] rank=%d epoch_first=%lld claims=%lld metadata_gets=%lld "
+                        "payload_gets=%llu mpi_payload=%d claim_issue_s=%.9f claim_flush_s=%.9f "
+                        "metadata_issue_s=%.9f metadata_flush_s=%.9f payload_issue_s=%.9f payload_flush_s=%.9f\n",
+                my_rank, (long long)epoch_first, (long long)(my_items + 1),
+                (long long)my_items * world_size, (unsigned long long)payload_gets, !file_mode,
+                claim_issue, t_claim - claim_issue, locate_issue, t_locate - locate_issue,
+                fetch_issue, t_fetch - fetch_issue);
     }
     node_mem_mark("align");
     free(item_buf);

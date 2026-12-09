@@ -5,6 +5,9 @@ from collections import defaultdict
 from pathlib import Path
 from metrics import fields
 
+COLUMNS = ("factor_s", "count_s", "fill_s", "cost_s", "split_s", "queue_s",
+           "fetch_s", "sort_s", "align_s", "clean_s", "final_sort_s", "convert_s")
+
 
 def summarize(path):
     lines=(path/"merge.err").read_text().splitlines()
@@ -27,12 +30,13 @@ def summarize(path):
             totals[r]["final_sort_s"]=float(v["la_sort_s"])+float(v["la_merge_s"])
             totals[r]["convert_s"]=float(v["convert_s"])
     if not totals: raise ValueError(f"missing ranks: {path}")
-    cols=("factor_s","count_s","fill_s","cost_s","split_s","queue_s","fetch_s","sort_s","align_s","clean_s","final_sort_s","convert_s")
     epochs=fields(lines,"[bounded]")
-    print(path,epochs[0]["planning_s"] if epochs else "0",*(f"{max(rank[k] for rank in totals.values()):.3f}" for k in cols),sep="\t")
+    return {"global_plan_s": float(epochs[0]["planning_s"]) if epochs else 0.0} | {
+        key: round(max(rank[key] for rank in totals.values()), 3) for key in COLUMNS
+    }
 
 
 if __name__=="__main__":
     print("run\tglobal_plan\tfactors\tcount\tfill\tcost\tsplit\tqueue_wait\tfetch\tseed_sort\talign\tclean\tfinal_sort\tconvert")
     for arg in sys.argv[1:]:
-        summarize(Path(arg))
+        print(arg, *(f"{v:.3f}" for v in summarize(Path(arg)).values()), sep="\t")
