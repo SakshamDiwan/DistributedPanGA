@@ -11,32 +11,25 @@ and alignment routines as the semiring kernel and the apply function.}
 
 \todo[R6]{The extraction subsection still reads as a changelog (``early runs'',
 ``previous implementation'', ``now''). Rewrite it as design: what the system
-does and why, with the measurement that justifies it.}
+does and why, with the measurement that justifies it.
+\par\smallskip\textbf{Update.} Rewritten as design; the measurements are kept.}
 
 \subsection{Extraction I/O}\label{sec:impl:o1}
 
-Per-rank timers showed that extraction dominated early runs and barely
-shortened as ranks were added. Although the scan held its window in memory,
-each selected k-mer was fetched again from the GDB. The bytes came from the
-file buffer, but every fetch repositioned the file: system-call tracing
-counted one \texttt{lseek} per record. Kernel time per rank stayed roughly
-constant as work per rank fell. We did not isolate why (shared-file-system
-contention is one candidate); the change removes the calls regardless.
-
-Each k-mer is now packed from the window buffer, extended by 40 bases of
+Each k-mer is packed from the window buffer, extended by 40 bases of
 left context (Section~\ref{sec:alg:extraction}); only forward k-mers
-crossing a window's right edge are still fetched. Both paths share one
-packing routine and the selection loop is unchanged, so only the source of
-the bases changes, not which records are emitted or in what order.
-
-On yeast7 on one node (means of three interleaved runs in one
-allocation), packing from the window cut extraction from 49.76 to 1.48\,s
-on one rank and from 28.61 to 0.21\,s on eight, and the whole run from
-113.80 to 65.43\,s and from 39.11 to 10.57\,s. Kernel time summed over the
-eight ranks fell from 199.3 to 6.3\,s, so the removed system calls account
-for the gain, and the other stages and the peak memory per rank did not
-change. Extraction fell to about 2\% of the yeast7 run, and the
-speedup of the whole run from one to eight ranks rose from 2.9 to 6.2.
+crossing a window's right edge are read from the GDB. Both paths share one
+packing routine and the selection loop, so the emitted records and their
+order do not depend on where the bases come from. Fetching every selected
+k-mer from the GDB instead costs one \texttt{lseek} per record, and
+extraction then dominated the run and barely shortened with more ranks.
+On yeast7 on one node (means of three interleaved runs), packing from the
+window made extraction 33.6$\times$ faster on one rank (49.76 to 1.48\,s)
+and 136$\times$ faster on eight (28.61 to 0.21\,s); kernel time summed
+over the eight ranks fell from 199.3 to 6.3\,s, and the whole run from
+113.80 to 65.43\,s and from 39.11 to 10.57\,s, with the other stages and
+the peak memory per rank unchanged. Extraction now takes about 2\% of the
+yeast7 run, and the speedup from one to eight ranks rose from 2.9 to 6.2.
 All 20 runs matched the FastGA reference.
 % docs/agent/o1a-results.md: job 59691033 (nid006079), commit f528988 against abaea3f, built with cc, darshan unloaded;
 % correctness jobs 59686567 and 59691033. Pipeline version of October 2026 (before the queue and split tasks).
@@ -308,26 +301,16 @@ sparse product and the native row provider against the native merge,
 with task ranges that split an anchor.
 
 Two undefined-behaviour bugs in the vendored ONE library's schema parser,
-found by UBSan, were fixed. The independent reference is pristine FastGA
-178afcb. On small6 and yeast7 it matches our output exactly. On primates4
-and primates14 the comparison uses FastGA with the self-straddle fix of
-Section~\ref{sec:methods:overview}, because pristine FastGA differs from it
-by 218/602 and 528/1,654 rows (pristine-only/corrected-only).
+found by UBSan, were fixed.
 
-PAF conversion is the last place where ranks can interfere. The
-converter, \texttt{ALNtoPAF}, splits its work over threads that write
-temporary files
-named by process ID into the current directory, and process IDs are unique
-only within a node. When every rank converted in the shared run directory,
-two ranks on different nodes that drew the same process ID overwrote each
-other's temporaries. This never happened at 256 ranks or fewer, but the
-first 512-rank $f=100$ run failed the exact check: four ranks' files held
-7,856 duplicated rows, 7,291 missing rows and 13 spliced lines, while the
-seed counts matched. Each rank now converts in its own scratch directory.
-A regression test runs two converters with the same temporary name in a
-shared directory, where they collide, and in private directories, where
-they do not; forcing real \texttt{ALNtoPAF} processes onto one process ID
-reproduced the corruption in a shared directory and exact output in
-private ones. All 32-node runs in Table~\ref{tab:human16} use this build
-(f11a445) and match the reference.
+PAF conversion is the last place where ranks can interfere.
+\texttt{ALNtoPAF} writes temporary files named by process ID into its
+working directory, and process IDs are unique only within a node, so ranks
+on different nodes converting in one shared directory could overwrite each
+other's files; the first 512-rank $f=100$ run failed the exact check this
+way while its seed counts matched. Each rank now converts in its own
+directory. A regression test reproduces the collision in a shared
+directory and exact output in private ones, and all 32-node runs of
+Table~\ref{tab:human16} use this build and match the reference.
+% First failed run: four ranks' files held 7,856 duplicated rows, 7,291 missing rows and 13 spliced lines; full investigation in the repository (regression R-07).
 % Failed run: wave 62894191 step w32s-run (eaa144c). Fix: PR #29, commit f11a445; regression R-07 in tests/unit/test_run_cmd.c.

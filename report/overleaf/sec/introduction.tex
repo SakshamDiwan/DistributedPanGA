@@ -43,12 +43,10 @@ the contributions.}
 
 This paper presents \sys{}, an MPI version of FastGA's
 self-alignment, and evaluates it on four pangenomes. On the yeast and
-primate pangenomes, \sys{}'s output is byte-identical to FastGA's at every
-rank count tested, up to 32, once a bug in FastGA that made its output
-depend on the order of its tasks is fixed. On the human pangenome the
-output is byte-identical across 64 to 512 ranks, both seed generators and
-both storage modes, and at $f=50$ it has exactly as many alignments as
-FastGA's. Work is handed out
+primate pangenomes its output is byte-identical to that of FastGA with one
+FastGA bug fixed; on the human pangenome it is identical across rank
+counts, seed generators and storage modes
+(Section~\ref{sec:results:correct}). Work is handed out
 through a dynamic queue using a cost estimate per task, and very large
 tasks are split across ranks, so the slowest rank's aligning time is at
 most 1.05 times the average. On 90 human chromosome-6 haplotypes

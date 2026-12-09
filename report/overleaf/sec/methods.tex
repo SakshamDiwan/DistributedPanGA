@@ -68,18 +68,16 @@ the splitting of large tasks, the bounded all-to-all exchanges
 epochs.
 
 Our correctness criterion is exact agreement with an independent
-single-node FastGA run on the same GDB. FastGA itself had a bug: a value
-left over from one alignment could change the next, so its output depended
-on the order of its tasks. The stale values are the endpoints of a
-self-alignment hit that straddles the main diagonal and is skipped. We
-fixed it with one line in FastGA (the self-straddle fix), and compare
-against this fixed FastGA; on inputs where the bug never triggers, the
-fixed and released FastGA agree. Every run is checked at the PAF level: both PAF
-files are sorted bytewise, keeping duplicates, and compared byte for byte.
-Where no single-node FastGA run is possible, as for hsapiens90.chr6 at
-$f=100$, the reference is our own output. It agrees byte for byte across
-all four combinations of seed generator and storage mode, and across 128,
-256 and 512 ranks (Section~\ref{sec:impl:checks}).
+single-node FastGA run on the same GDB, compared as complete sorted PAF
+(Section~\ref{sec:impl:checks}). FastGA itself had a bug: a value left over
+from one alignment could change the next, so its output depended on the
+order of its tasks. The stale values are the endpoints of a self-alignment
+hit that straddles the main diagonal and is skipped. We fixed it with one
+line in FastGA (the self-straddle fix) and compare against this fixed
+FastGA; where the bug does not trigger, the fixed and released FastGA
+agree. Where no single-node FastGA run is possible, the reference is our
+own output, which must agree across seed generators, storage modes and
+rank counts (Section~\ref{sec:results:correct}).
 
 \novel[N2]{Byte-identical output as the correctness criterion for
 distributing an existing tool. Frame it as methodology, with the three

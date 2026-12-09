@@ -70,19 +70,15 @@ names the cause.}
 \subsection{Human scale}\label{sec:disc:human}
 
 At the default cutoff $f=10$, FastGA handles hsapiens90.chr6 on one node in
-under half an hour, so distribution only shortens the run. The cutoff
-changes that. At $f=50$ FastGA needs 4 hours 7 minutes, and at $f=100$ the
-input produces 10.6\,TiB of seeds and FastGA runs out of memory on a
-512\,GiB node; \sys{} finishes both on 32 nodes, in 4.6 and 21.4
-minutes (Tables~\ref{tab:f50-bounded} and~\ref{tab:human16}).\todo[R1]{The 21-minute figure is to be replaced by the native
+under half an hour, so distribution only shortens the run. Higher cutoffs
+change its role: the seed product grows much faster than the input or the
+output (Section~\ref{sec:results:human}), so FastGA needs hours at $f=50$
+and cannot run $f=100$ on one node, and distribution becomes a condition
+for running at all.\todo[R1]{The 21-minute figure is to be replaced by the native
 materialized 32-node, 16-rank run of Table~\ref{tab:human16} once it passes;
 the 3.4-minute $f=50$ figure is still uncertified.
 \par\smallskip\textbf{Update.} $f=100$ done (21.4 minutes); $f=50$ uses the verified
-4.6-minute median.} With bounded seed epochs at 16 ranks per node it runs $f=100$ on 8,
-16 and 32 nodes in 74, 41 and 22 minutes with the native merge, at node
-peaks of 216, 204 and 183\,GiB and 94\% parallel efficiency from 16 to 32
-nodes (Table~\ref{tab:human16}), and $f=50$ on 8 nodes in 16 minutes
-(Section~\ref{sec:results:human}).
+4.6-minute median.}
 
 \novel[N7]{Now shown: at $f=100$ FastGA runs out of memory and at $f=50$ it needs four
 hours. Lead the introduction and the results with it, and confirm with the
@@ -92,17 +88,13 @@ genomics authors which cutoff practice needs for 90 haplotypes.}
 tools with time and peak memory, and a statement of which $f$ a pangenome
 of $H$ haplotypes needs and why.}
 
-The speed and the scale cost memory. The \texttt{FastGA} step peaks at
-14.4\,GiB at $f=10$ and 34.1\,GiB at $f=50$ on hsapiens90.chr6.
-With every seed in memory at once, \sys{} needs about 32 nodes
-at $f=100$, and about 75\% of the fullest node's memory is seeds
-(Section~\ref{sec:impl:o4}). Bounded epochs remove this requirement: at
-4\,GiB of seeds per rank the same run fits on 8 nodes. On 32 nodes they
-cut the fullest node's peak from 463.49 to 182.63\,GiB with the native
-merge, for 1.9\% more time, and on 16 nodes they use about as many
-node-hours as materialized storage on 32 (10.93 against 11.42 with the
-native merge, 10.63 against 10.34 with the sparse product;
-Section~\ref{sec:results:human}).
+At this scale memory, more than time, decides the configuration. The
+\texttt{FastGA} step needs only 14.4\,GiB at $f=10$ and 34.1\,GiB at
+$f=50$, but with every seed in memory \sys{} needs about 32 nodes at
+$f=100$, mostly for seeds (Section~\ref{sec:impl:o4}). Bounded epochs turn
+that floor into a choice: the node count can follow the allocation
+available, at a small cost in time per run and similar pipeline
+node-hours (Section~\ref{sec:results:human}).
 
 \todo[R3]{State this system's peak memory at $f=10$ next to
 FastGA's 14.4\,GiB, and include \texttt{GIXmake}'s peak in the comparison.
@@ -144,33 +136,27 @@ with more ranks, at the cost of working buffers per thread.
 \paragraph{GPU acceleration.}
 Syncmer selection and radix sorting are regular, data-parallel passes over
 packed 2-bit sequence and candidates for GPU offload. They now take a small
-share of the total time, though, so it is an open question whether
-offloading them is worth the minute performance gain, if any. Alignment,
+share of the total time, so offloading them would gain little. Alignment,
 which dominates, is irregular and harder to offload.
 
 \todo[R3]{Threads within a rank are the cheapest large gain left (16 of 128 cores
 align today). Do it before the scaling study rather than listing it as
 future work.}
 
-\subsection{Questions}\label{sec:disc:questions}
-\begin{enumerate}
-\item \textbf{Frequency cutoff.} The cutoff $f$ drops $k$-mers that occur
-  $f$ or more times, such as those shared by $f$ or more haplotypes. On
-  hsapiens90.chr6, raising it from 10 to 50 and 100 raises the seed records
-  \sys{} stores (both orientations of each pair, twice FastGA's
-  count) from $0.28\times10^9$ to $11.2\times10^9$ and $894\times10^9$, the
-  alignments from 1.38 to 7.65 and 21.6 million, and the aligned bases from
-  642.7 to 1,785 and 2,451\,Gbp. How do running time,
-  scaling and the comparison with FastGA change with a cutoff that grows
-  with the number of haplotypes?
-\item \textbf{Weak scaling.} Equal input per rank does not mean equal
-  alignment work in a self-alignment (Section~\ref{sec:disc:small}). Is weak
-  scaling a meaningful measure for this workload at all?
-\end{enumerate}
+\paragraph{Open questions.}\label{sec:disc:questions} The cutoff $f$
+drops $k$-mers shared by $f$ or more occurrences, so a pangenome with more
+haplotypes may need a larger $f$; how running time, scaling and the
+comparison with FastGA change with a cutoff that grows with the number of
+haplotypes is open. Because equal input does not mean equal alignment work
+(Section~\ref{sec:disc:small}), weak scaling by input size is not a
+meaningful measure here; a scaling study over haplotype subsets would
+replace it.
 
 \todo[R6]{Remove this subsection for SC27. Answer the first question with the
 $f$ sweep and the second with the haplotype-subset scaling study, then fold
-what remains into the limitations.}
+what remains into the limitations.
+\par\smallskip\textbf{Update.} Folded: the cutoff numbers are in
+Section~\ref{sec:results:human}, the questions under Limitations.}
 
 \framing{\textbf{Add a short subsection ``Limits of the matrix view''.}
 Three honest points: Align is not a semiring operation and its cost is not
