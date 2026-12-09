@@ -496,10 +496,11 @@ Nodes & Ranks & Runs & Epochs & Wall (s) & Speedup & Eff. & Peak GiB & Model GiB
 \paragraph{$f=100$.} \sys{} stores $894\times10^9$ seed records
 (both orientations of each seed pair), 10.6\,TiB.
 FastGA reached 475\,GiB on a 512\,GiB node and was killed after 17 minutes,
-while loading the first of its seed parts. \sys{} finishes on 32
-nodes (512 ranks, native merge, materialized seeds) in 1,285.1\,s (21.4
-minutes) and produces 21,625,819 alignments, identical across both kernels
-and both storage modes (Table~\ref{tab:human16}). Extraction takes
+while loading the first of its seed parts. With materialized seeds on 32
+nodes (512 ranks), \sys{} finishes in 19.4 minutes with the sparse product
+and 21.4 minutes with the native merge, and produces 21,625,819
+alignments, identical across both kernels and both storage modes
+(Table~\ref{tab:human16}). In the native run, extraction takes
 3.45\,s, the sort 8.89\,s, seed counting 46.09\,s and the alignment stage
 1,240.53\,s, and the slowest rank aligns within 1.002 times the average.
 Each stage time is the maximum over ranks, and different ranks are slowest
