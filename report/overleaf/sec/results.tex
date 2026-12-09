@@ -300,26 +300,24 @@ per node (Table~\ref{tab:human-earlier}) and 8 nodes at 16
 (both orientations of each seed pair), 10.6\,TiB.
 FastGA reached 475\,GiB on a 512\,GiB node and was killed after 17 minutes,
 while loading the first of its seed parts. \sys{} finishes on 32
-nodes (512 ranks) in 1,278.5\,s (21.3 minutes) and produces 21,625,819
-alignments. Extraction takes 3.30\,s, the sort 7.74\,s, seed counting
-47.94\,s and the alignment stage 1,235.96\,s, and the slowest rank aligns
-within 1.002 times the average. The stage times sum to 1,294.94\,s,
-slightly more than the run, possibly because each stage is timed on its
-slowest rank.
-\todo[R1]{Provisional explanation of the 1,294.94\,s stage sum against
-the 1,278.5\,s run; confirm with Saksham how these stage times were
-measured.} Splitting the k-mers at 12 rather than 5
-bases (Section~\ref{sec:alg:mpi}) nearly halved this run, from 2,394\,s
-to 1,278.5\,s, with identical output: with whole 5-base buckets one rank held
+nodes (512 ranks, native merge, materialized seeds) in 1,285.1\,s (21.4
+minutes) and produces 21,625,819 alignments, identical across both kernels
+and both storage modes (Table~\ref{tab:human16}). Extraction takes
+3.45\,s, the sort 8.89\,s, seed counting 46.09\,s and the alignment stage
+1,240.53\,s, and the slowest rank aligns within 1.002 times the average.
+Each stage time is the maximum over ranks, and different ranks are slowest
+in different stages, so the four sum to 1,298.96\,s, more than the run.
+% wave 62902345 step w32n-rma, build f11a445: seconds; pga-mpi-merge.timing.csv; align_s max/mean over 512 ranks
+In an earlier build, splitting the k-mers at 12 rather than 5
+bases (Section~\ref{sec:alg:mpi}) nearly halved the same run, from 2,394\,s
+to 1,278.5\,s: with whole 5-base buckets one rank held
 4.5 times the average seeds, and every step before alignment waited for it.
 
-\todo[R1]{The 512-rank figures in this paragraph (1,278.5\,s, stage
-times, balance 1.002) and the 203.5\,s at $f=50$ have no certified job
-record; the job cited in Table~\ref{tab:pipeline} for 512 ranks is labelled
-$f=10$. Agreed with Saksham (8 December): the $f=100$ figure is replaced by
-the native materialized 32-node, 16-rank run of Table~\ref{tab:human16}
-once it passes. The $f=50$ figure still needs its source and PAF check, or
-replacement by a certified run.}
+\todo[R1]{The 5- against 12-base comparison (2,394\,s against
+1,278.5\,s) and the 203.5\,s at $f=50$ have no certified job record and
+predate the \texttt{ALNtoPAF} fix (PR \#29), which affected only runs of
+more than one node; find their sources and PAF checks or repeat them. The
+$f=100$ figure above is now the certified run (9 December).}
 
 \framing{Present this as the evaluation of the lemma's partition: the same
 product, two column partitions (whole 5-base buckets against splits down to

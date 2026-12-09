@@ -146,8 +146,10 @@ fixed), and the slowest rank's aligning time is at most 1.05 times the
 average. On 90 human
 chromosome-6 haplotypes with frequency cutoff $f=50$, \sys{}
 finishes in 3.4 minutes on 32 nodes, against 4 hours 7 minutes for FastGA on
-one node; at $f=100$, where FastGA runs out of memory on one node, it
-finishes in 21 minutes on 32 nodes.
+one node. At $f=100$, where FastGA runs out of memory on one node, it
+finishes in 21.4 minutes on 32 nodes; generating seeds in bounded epochs
+cuts the fullest node's memory from 463 to 183\,GiB for 2\% more time and
+runs the same input on 8 nodes.
 \end{abstract}
 
 %% TODO: confirm the CCS concepts and keywords.
@@ -164,11 +166,11 @@ FastGA's output exactly'' and ``every run, from 8 to 512 ranks, produces
 the same alignments as FastGA'': there is no FastGA reference at human
 $f=100$, where correctness rests on agreement across both kernels and both
 storage modes (Table~\ref{tab:seed-correct}), and primates use the
-corrected rather than pristine FastGA. (2) The 21-minute $f=100$ figure is
-to be replaced by the native materialized 32-node, 16-rank run of
-Table~\ref{tab:human16} once it passes (agreed with Saksham, 8 December);
-the 3.4-minute $f=50$ figure is still uncertified. (3) Consider adding the
-bounded result once Table~\ref{tab:human16} is filled.}
+corrected rather than pristine FastGA. (2) The 3.4-minute $f=50$ figure is still uncertified, and it predates
+the fix for colliding \texttt{ALNtoPAF} temporaries (PR \#29), so its
+output must be checked or the run repeated. Updated 9 December: the
+$f=100$ figure is now the certified native materialized run (21.4 minutes,
+wave 62902345) and the bounded result is added; confirm the wording.}
 
 \reviewnote{todoc}{RESOLVED}{Completed and superseded TODOs, and coauthor
 notes whose resolution is established, are archived with their original

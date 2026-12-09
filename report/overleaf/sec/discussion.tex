@@ -69,13 +69,14 @@ At the default cutoff $f=10$, FastGA handles hsapiens90.chr6 on one node in
 under half an hour, so distribution only shortens the run. The cutoff
 changes that. At $f=50$ FastGA needs 4 hours 7 minutes, and at $f=100$ the
 input produces 10.6\,TiB of seeds and FastGA runs out of memory on a
-512\,GiB node; \sys{} finishes both on 32 nodes, in 3.4 and 21
-minutes (Section~\ref{sec:results:human}).\todo[R1]{The 21-minute figure is to be replaced by the native
-materialized 32-node, 16-rank run of Table~\ref{tab:human16} once it passes;
-the 3.4-minute $f=50$ figure is still uncertified.} With bounded seed epochs it
-also runs $f=100$ on 16 nodes, in 61 minutes at a 137\,GiB node peak,
-on 32 nodes in 34 minutes with 90\% parallel efficiency, and
-$f=50$ on 8 nodes in 16 minutes (Section~\ref{sec:results:seeds}).
+512\,GiB node; \sys{} finishes both on 32 nodes, in 3.4 and 21.4
+minutes (Section~\ref{sec:results:human}).\todo[R1]{The 3.4-minute $f=50$
+figure is still uncertified and predates the \texttt{ALNtoPAF} fix (PR
+\#29).} With bounded seed epochs at 16 ranks per node it runs $f=100$ on 8,
+16 and 32 nodes in 74, 41 and 22 minutes with the native merge, at node
+peaks of 216, 204 and 183\,GiB and 94\% parallel efficiency from 16 to 32
+nodes (Table~\ref{tab:human16}), and $f=50$ on 8 nodes in 16 minutes
+(Section~\ref{sec:results:seeds}).
 
 \novel[N7]{Now shown: at $f=100$ FastGA runs out of memory and at $f=50$ it needs four
 hours. Lead the introduction and the results with it, and confirm with the
@@ -90,9 +91,12 @@ The speed and the scale cost memory. The \texttt{FastGA} step peaks at
 With every seed in memory at once, \sys{} needs about 32 nodes
 at $f=100$, and about 75\% of the fullest node's memory is seeds
 (Section~\ref{sec:impl:o4}). Bounded epochs remove this requirement: at
-4\,GiB of seeds per rank the same run fits on 16 nodes with a 137\,GiB
-node peak, 30\% slower than materialized storage on 32 nodes and with
-35\% fewer node-hours (Section~\ref{sec:results:seeds}).
+4\,GiB of seeds per rank the same run fits on 8 nodes. On 32 nodes they
+cut the fullest node's peak from 463.49 to 182.63\,GiB with the native
+merge, for 1.9\% more time, and on 16 nodes they use about as many
+node-hours as materialized storage on 32 (10.93 against 11.42 with the
+native merge, 10.63 against 10.34 with the sparse product;
+Section~\ref{sec:results:seeds}).
 
 \todo[R3]{State this system's peak memory at $f=10$ next to
 FastGA's 14.4\,GiB, and include \texttt{GIXmake}'s peak in the comparison.
@@ -110,7 +114,11 @@ input, and on primates4 a smaller seed window raised the node peak. And
 each epoch boundary makes ranks wait for the slowest item, which roughly
 doubled the run time at the smallest budget tested
 (Section~\ref{sec:results:seeds}). Spreading heavy items across epochs, and
-a more compact seed format, could reduce both.
+a more compact seed format, could reduce both. The admission model for
+materialized storage is not exact either: on 32 nodes the sparse product
+peaked 1.71\,GiB above its prediction, inside the 8\,GiB of headroom the
+gate requires but enough to warrant recalibration before running closer
+to the limit.
 
 \framing{\textbf{Rename ``waves'' to a batched multiply.} Generating seeds
 one row block of $C$ at a time is the standard batched form of the product:

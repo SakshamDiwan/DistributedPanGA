@@ -78,6 +78,62 @@ there may be a race or something that could also affect the rank-4 runs.}
   same 7,652,088-row output. Yifan should confirm this closes the concern;
   restore the note if not.
 
+### 4. Stage-time sum exceeds the 512-rank run (R1)
+
+- **Location:** `sec/results.tex`, $f=100$ paragraph.
+- **Original:**
+
+  ```latex
+\todo[R1]{Provisional explanation of the 1,294.94\,s stage sum against
+the 1,278.5\,s run; confirm with Saksham how these stage times were
+measured.}
+  ```
+
+- **Resolution:** done (9 December). `pga-mpi-merge` reduces each stage time
+  with `MPI_MAX` and reports their sum (`src/pga-mpi-merge.c`, the timing
+  reduction before `pga-mpi-merge.timing.csv`), so the sum of per-stage
+  maxima can exceed the wall time. The paragraph now uses the certified
+  run, whose stages sum to 1,298.96 s against 1,285.11 s.
+- **Evidence:** source-inspected; wave 62902345 step `w32n-rma`
+  (`pga-mpi-merge.timing.csv`, `seconds`).
+
+### 5. Fill the 32-node, 16-rank stage columns (R5)
+
+- **Location:** `sec/results.tex`, before Table `tab:human-stages`.
+- **Original:**
+
+  ```latex
+\todo[R5]{Fill the four 32-node, 16-rank columns from the queued runs
+(\texttt{epoch\_stages.py}) and describe them here.}
+  ```
+
+- **Resolution:** done (9 December). Columns filled with
+  `jobs/spgemm/epoch_stages.py`, which reproduces the published 16x8 native
+  column exactly; a paragraph describes them.
+- **Evidence:** wave 62902345 steps `w32n-rma`, `w32s-rma`, `w32n-run`,
+  `w32s-run`; all four PAFs match the reference.
+
+### 6. Replace the uncertified 21-minute f=100 figure (R1)
+
+- **Location:** abstract review box (`main.tex`), `sec/introduction.tex`,
+  `sec/discussion.tex`, `sec/results.tex`.
+- **Original (introduction):**
+
+  ```latex
+\todo[R1]{Uncertified 512-rank runtimes. The 21-minute $f=100$
+figure is to be replaced by the native materialized 32-node, 16-rank run of
+Table~\ref{tab:human16} once it passes (agreed with Saksham); the
+3.4-minute $f=50$ figure still needs its job record and PAF check
+(Section~\ref{sec:results:human}).}
+  ```
+
+- **Resolution:** the $f=100$ part is done (9 December): the abstract,
+  introduction, discussion and results now cite the certified native
+  materialized run, 1,285.11 s (21.4 minutes). The $f=50$ part stays open in
+  each box, now noting that the run predates the `ALNtoPAF` fix (PR #29).
+- **Evidence:** wave 62902345 step `w32n-rma`, build f11a445; PAF SHA-256
+  and row count match the reference.
+
 ## Partly completed, updated in place
 
 These remain in the manuscript; only the finished part was removed.
