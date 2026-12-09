@@ -491,8 +491,9 @@ the time much.
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6 at $f=50$, sparse product, 4\,GiB epochs, eight
-ranks per node, build ecc6efd. Efficiency relative to 8 nodes. Model:
-planned node memory; peak: median measured.}\label{tab:f50-bounded}
+ranks per node, build ecc6efd; the last row has 16 ranks per node (build
+f11a445). Speedup and efficiency relative to 8 nodes. Model: planned node
+memory; peak: median measured.}\label{tab:f50-bounded}
 \small\setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}rrrrrrrrr@{}}
 \toprule
@@ -504,6 +505,8 @@ Nodes & Ranks & Runs & Epochs & Wall (s) & Speedup & Eff. & Peak GiB & Model GiB
 16 & 128 & 3 & 2 & 508.89 & 1.87$\times$ & 94\% & 83.07 & 165.42 \\
 % 62733124, 62775548, 62776425; plan 62733076
 32 & 256 & 3 & 2 & 278.95 & 3.42$\times$ & 85\% & 72.86 & 160.48 \\
+% 62921239 sp-bnd (32x16)
+32 & 512 & 1 & 2 & 177.29 & 5.38$\times$ & -- & 73.72 & 225.86 \\
 \botrule
 \end{tabular}
 \end{table}
