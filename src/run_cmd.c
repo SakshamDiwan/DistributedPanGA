@@ -54,6 +54,14 @@ RunResult run_with_timeout(char *const argv[], const char *stdout_path,
                            const char *stderr_path, double timeout_s,
                            double kill_grace_s)
 {
+    return run_with_timeout_in(argv, NULL, stdout_path, stderr_path,
+                               timeout_s, kill_grace_s);
+}
+
+RunResult run_with_timeout_in(char *const argv[], const char *workdir,
+                              const char *stdout_path, const char *stderr_path,
+                              double timeout_s, double kill_grace_s)
+{
     RunResult r;
     int out_fd = -1, err_fd = -1, wstatus = 0;
     double t0 = now_s();
@@ -82,6 +90,12 @@ RunResult run_with_timeout(char *const argv[], const char *stdout_path,
         setpgid(0, 0);
         if (out_fd >= 0) { dup2(out_fd, STDOUT_FILENO); close(out_fd); }
         if (err_fd >= 0) { dup2(err_fd, STDERR_FILENO); close(err_fd); }
+        if (workdir != NULL && chdir(workdir) != 0)
+        {
+            fprintf(stderr, "run_with_timeout: cannot enter %s: %s\n",
+                    workdir, strerror(errno));
+            _exit(126);
+        }
         execvp(argv[0], argv);
         fprintf(stderr, "run_with_timeout: cannot exec %s: %s\n",
                 argv[0], strerror(errno));

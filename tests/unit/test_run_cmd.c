@@ -17,6 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "check.h"
 #include "run_cmd.h"
@@ -131,6 +134,96 @@ static void r05_timeout_env(void)
     unsetenv("PGA_ALNTOPAF_TIMEOUT");
 }
 
+// ----------------------------------------------------------------------------
+// R-07 -- Converter temporaries collide across nodes.  See tests/CATALOG.md.
+// ALNtoPAF writes "_paf.<pid>.<thread>.paf" in its current directory. Every
+// rank used to run it in the shared run directory, and PIDs repeat across
+// nodes: in job 62894191 two pairs of ranks overwrote each other's output.
+// The children below stand in for ALNtoPAF: each writes its own content to the
+// SAME temporary name, waits, and prints the file back.
+// ----------------------------------------------------------------------------
+
+// Child script: write $1 to the fixed temporary name after $2 s, print it after $3 s.
+#define R07_SCRIPT "sleep \"$2\"; echo \"$1\" > _paf.4242.0.paf; sleep \"$3\"; cat _paf.4242.0.paf"
+
+// Runs two converters concurrently in dirA and dirB; returns 1 if both printed their own content.
+static int r07_pair(const char *dirA, const char *dirB)
+{
+    char outA[128], outB[128];
+    path_in_tmp(outA, sizeof(outA), "r07.outA");
+    path_in_tmp(outB, sizeof(outB), "r07.outB");
+    const char *dirs[2] = { dirA, dirB }, *outs[2] = { outA, outB };
+    char *argvA[] = { "sh", "-c", R07_SCRIPT, "sh", "contentA", "0", "0.6", NULL };
+    char *argvB[] = { "sh", "-c", R07_SCRIPT, "sh", "contentB", "0.2", "0.4", NULL };
+    char *const *argvs[2] = { argvA, argvB };
+    pid_t pids[2];
+    fflush(NULL);  // children must not repeat buffered output
+    for (int k = 0; k < 2; k++) {
+        pids[k] = fork();
+        if (pids[k] == 0) {
+            RunResult r = run_with_timeout_in(argvs[k], dirs[k], outs[k], NULL, 10, 1);
+            _exit(r.status == RUN_OK ? 0 : 1);
+        }
+    }
+    int ok = 1;
+    for (int k = 0; k < 2; k++) {
+        int st = 0;
+        waitpid(pids[k], &st, 0);
+        if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) ok = 0;
+    }
+    return ok && file_equals(outA, "contentA\n") && file_equals(outB, "contentB\n");
+}
+
+// Control: in one shared directory the second writer overwrites the first.
+static void r07_shared_directory_collides(void)
+{
+    char shared[128];
+    path_in_tmp(shared, sizeof(shared), "r07.shared");
+    CHECK(mkdir(shared, 0700) == 0);
+    CHECK_MSG(!r07_pair(shared, shared), "the control did not collide; the test has no power");
+}
+
+// Fix: private directories keep same-named temporaries apart.
+static void r07_private_directories_isolate(void)
+{
+    char a[128], b[128];
+    path_in_tmp(a, sizeof(a), "r07.privA");
+    path_in_tmp(b, sizeof(b), "r07.privB");
+    CHECK(mkdir(a, 0700) == 0 && mkdir(b, 0700) == 0);
+    CHECK_MSG(r07_pair(a, b), "same-named temporaries collided in private directories");
+}
+
+// The child runs in workdir; output paths stay relative to the caller.
+static void r07_workdir_and_paths(void)
+{
+    char dir[128], out[128], probe[160], cwd_before[512], cwd_after[512];
+    path_in_tmp(dir, sizeof(dir), "r07.work");
+    path_in_tmp(out, sizeof(out), "r07.pwd");
+    CHECK(mkdir(dir, 0700) == 0);
+    CHECK(getcwd(cwd_before, sizeof(cwd_before)) != NULL);
+    char *argv[] = { "sh", "-c", "pwd -P; : > _paf.1.0.paf", NULL };
+    RunResult r = run_with_timeout_in(argv, dir, out, NULL, 10, 1);
+    CHECK_EQ_I(r.status, RUN_OK);
+    char want[160], *real = realpath(dir, NULL);
+    snprintf(want, sizeof(want), "%s\n", real ? real : dir);
+    free(real);
+    CHECK_MSG(file_equals(out, want), "child did not run in workdir");
+    snprintf(probe, sizeof(probe), "%s/_paf.1.0.paf", dir);
+    CHECK_MSG(access(probe, F_OK) == 0, "temporary not created in workdir");
+    CHECK(getcwd(cwd_after, sizeof(cwd_after)) != NULL);
+    CHECK_MSG(strcmp(cwd_before, cwd_after) == 0, "caller's directory changed");
+}
+
+static void r07_missing_workdir(void)
+{
+    char out[128];
+    path_in_tmp(out, sizeof(out), "r07.missing");
+    char *argv[] = { "true", NULL };
+    RunResult r = run_with_timeout_in(argv, "/nonexistent-dir-r07", out, NULL, 10, 1);
+    CHECK_EQ_I(r.status, RUN_EXIT_NONZERO);
+    CHECK_EQ_I(r.exit_code, 126);
+}
+
 int main(void)
 {
     char cmd[128];
@@ -150,6 +243,10 @@ int main(void)
     RUN(r05_timeout_kills_group);
     RUN(r05_unwritable_output);
     RUN(r05_timeout_env);
+    RUN(r07_shared_directory_collides);
+    RUN(r07_private_directories_isolate);
+    RUN(r07_workdir_and_paths);
+    RUN(r07_missing_workdir);
     snprintf(cmd, sizeof(cmd), "rm -rf %s", tmpdir);
     if (system(cmd) != 0)
         fprintf(stderr, "warning: could not remove %s\n", tmpdir);

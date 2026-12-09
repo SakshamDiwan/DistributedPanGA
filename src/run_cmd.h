@@ -30,6 +30,16 @@ RunResult run_with_timeout(char *const argv[], const char *stdout_path,
                            const char *stderr_path, double timeout_s,
                            double kill_grace_s);
 
+// As run_with_timeout, but the child changes to workdir (when not NULL) before
+// exec. stdout_path and stderr_path are still opened by the caller, relative to
+// the caller's directory. A child that cannot enter workdir exits with 126.
+// Used to give each rank's ALNtoPAF a private directory: ALNtoPAF names its
+// per-thread temporary files "_paf.<pid>.<thread>.paf" in the current
+// directory, and PIDs repeat across nodes (R-07).
+RunResult run_with_timeout_in(char *const argv[], const char *workdir,
+                              const char *stdout_path, const char *stderr_path,
+                              double timeout_s, double kill_grace_s);
+
 // Short human-readable description, e.g. "timed out after 600 s".
 // Returns a pointer into buf.
 const char *run_result_describe(const RunResult *r, double timeout_s,
