@@ -53,8 +53,9 @@ The pipeline has six stages (Section~\ref{sec:algorithm}).
   queue, reads its seeds from the ranks that hold them, and aligns them with
   FastGA's code.
 \item \textbf{Output:} the pieces of each large task are joined and cleaned
-  up as FastGA does; each rank writes PAF with \texttt{ALNtoPAF}, and the
-  union of the per-rank files is the result.
+  up as FastGA does; each rank writes PAF with \texttt{ALNtoPAF}, in its
+  own working directory, and the union of the per-rank files is the
+  result.
 \end{enumerate}
 
 The adaptamer merge, alignment and PAF conversion are FastGA code, kept
@@ -69,13 +70,16 @@ epochs.
 Our correctness criterion is exact agreement with an independent
 single-node FastGA run on the same GDB. FastGA itself had a bug: a value
 left over from one alignment could change the next, so its output depended
-on the order of its tasks. We fixed it with one line in FastGA, and compare
-against this fixed FastGA. Every run is checked at the PAF level: both PAF
+on the order of its tasks. The stale values are the endpoints of a
+self-alignment hit that straddles the main diagonal and is skipped. We
+fixed it with one line in FastGA (the self-straddle fix), and compare
+against this fixed FastGA; on inputs where the bug never triggers, the
+fixed and released FastGA agree. Every run is checked at the PAF level: both PAF
 files are sorted bytewise, keeping duplicates, and compared byte for byte.
 Where no single-node FastGA run is possible, as for hsapiens90.chr6 at
 $f=100$, the reference is our own output. It agrees byte for byte across
-all four combinations of seed generator and storage mode
-(Section~\ref{sec:impl:checks}).
+all four combinations of seed generator and storage mode, and across 128,
+256 and 512 ranks (Section~\ref{sec:impl:checks}).
 
 \novel[N2]{Byte-identical output as the correctness criterion for
 distributing an existing tool. Frame it as methodology, with the three

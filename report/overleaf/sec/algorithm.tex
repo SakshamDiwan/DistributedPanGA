@@ -64,8 +64,11 @@ makes the column hierarchy consistent across ranks.}
 Splitting at 12 rather than 5 bases matters at scale. With whole 5-base
 buckets (1,024 of them), 512 ranks get about two buckets each, and on
 hsapiens90.chr6 one rank held 4.5 times the average number of records and
-seeds. With the finer split the busiest rank holds 1.07 times the average
-records and, at $f=100$, 1.09 times the average seeds.
+seeds in an earlier build (Section~\ref{sec:results:human}). With the finer
+split the busiest rank holds 1.07 times the average records and, at
+$f=100$, 1.09 times the average seeds.
+% 1.07 and 1.09: wave 62902345 step w32n-rma (merge.err: [split] records per rank max 1.07 x fair;
+% [align] local_seeds max/mean 1.091 over 512 ranks). 4.5: earlier uncertified build, see the R1 box in Section 6.5.
 
 \novel[N1]{Communication-free seed generation. This paragraph is the
 paper's best idea: whole-bucket partitioning keeps every adaptamer group,
@@ -178,7 +181,10 @@ load-balancing contribution and currently takes four lines.}
 
 Each rank aligns with FastGA's routine, which chains seeds, extends chains
 into local alignments and removes redundant ones, writes its own
-\texttt{.1aln} file and converts it to PAF with \texttt{ALNtoPAF}; the
-output is the union of these files. The ranks of a node share one unpacked
+\texttt{.1aln} file and converts it to PAF with \texttt{ALNtoPAF} in its
+own working directory, since \texttt{ALNtoPAF} names its temporary files
+by process ID and process IDs repeat across nodes
+(Section~\ref{sec:impl:checks}); the output is the union of these
+files. The ranks of a node share one unpacked
 copy of all sequences and its reverse complement, so no rank decodes
 sequence per task.

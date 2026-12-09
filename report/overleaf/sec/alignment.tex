@@ -23,3 +23,18 @@ A pair's alignments depend only on its seeds and its two contigs, and all
 its seeds reach one rank, so by design each rank produces FastGA's alignments
 for its pairs; one human run is missing one alignment
 (Section~\ref{sec:results:human}).
+
+\todo[R1]{``By design each rank produces FastGA's alignments'' is contradicted
+by the 64-rank human run. Either prove it and find the bug, or weaken the
+claim.
+\par\smallskip\textbf{Status 9 Dec.} Done: the missing alignment was a
+FastGA bug (the self-straddle fix, Section~\ref{sec:methods:overview}).
+This file is not compiled; its content is in \texttt{sec/algorithm.tex}.}
+
+\todo[R4]{The length-product map is the weak point: on primates14.chr6 the
+slowest rank takes 1,170--1,394\,s while the most expensive pair costs
+773\,s (Section~\ref{sec:results:scaling}), so the map loses up to
+1.6$\times$ on top of the unsplittable-pair bound.
+\par\smallskip\textbf{Status 9 Dec.} Superseded: the map was replaced by
+the cost estimate, dynamic queue and split tasks
+(Section~\ref{sec:results:balance}).}

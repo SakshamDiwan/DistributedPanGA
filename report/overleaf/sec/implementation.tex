@@ -29,6 +29,18 @@ crossing a window's right edge are still fetched. Both paths share one
 packing routine and the selection loop is unchanged, so only the source of
 the bases changes, not which records are emitted or in what order.
 
+On yeast7 on one node (means of three interleaved runs in one
+allocation), packing from the window cut extraction from 49.76 to 1.48\,s
+on one rank and from 28.61 to 0.21\,s on eight, and the whole run from
+113.80 to 65.43\,s and from 39.11 to 10.57\,s. Kernel time summed over the
+eight ranks fell from 199.3 to 6.3\,s, so the removed system calls account
+for the gain, and the other stages and the peak memory per rank did not
+change. Extraction fell to about 2\% of the yeast7 run, and the
+speedup of the whole run from one to eight ranks rose from 2.9 to 6.2.
+All 20 runs matched the FastGA reference.
+% docs/agent/o1a-results.md: job 59691033 (nid006079), commit f528988 against abaea3f, built with cc, darshan unloaded;
+% correctness jobs 59686567 and 59691033. Pipeline version of October 2026 (before the queue and split tasks).
+
 Validation has three levels. Extraction output is byte-identical to the
 previous implementation and to a record dump from an instrumented copy of
 FastGA's \texttt{GIXmake}. Unit tests with a 64-base window compare against
@@ -73,13 +85,20 @@ ranks read with \texttt{MPI\_Get}. A shared counter on rank 0
 serves these reads while the owning rank is busy aligning. Seeds never
 touch files; alignment files (\texttt{.las}, \texttt{.1aln}) go to scratch.
 
-The cost is memory. On hsapiens90.chr6 at $f=100$ on 32 nodes, the fullest
-node peaks at about 466\,GiB of 504\,GiB usable. Of that peak, about 75\%
-is stored seeds (13 bytes each, 10.6\,TiB over all nodes), 11\% the
-alignment buffers of the 16 ranks, 7\% the operating system and MPI, and
-6\% the shared sequence and its reverse complement. Bounded epochs
+The cost is memory. On hsapiens90.chr6 at $f=100$ on 32 nodes with 16
+ranks per node, the fullest node peaked at 463.49\,GiB with the native
+merge and 467.68\,GiB with the sparse product, of the 476.37\,GiB Slurm
+allocates to a job on one node (Table~\ref{tab:human16}). Of that peak,
+about 75\% is stored seeds (13 bytes each, 10.6\,TiB over all nodes), 11\%
+the alignment buffers of the 16 ranks, 7\% the operating system and MPI,
+and 6\% the shared sequence and its reverse complement. Bounded epochs
 (Section~\ref{sec:impl:epochs}) remove this floor: the same input then runs
-on 16 nodes with a node peak of 137\,GiB (Section~\ref{sec:results:seeds}).
+on 8 nodes at 16 ranks per node with a node peak of 216\,GiB
+(Table~\ref{tab:human16}).
+
+\todo[R3]{The 75/11/7/6\% breakdown was measured on the earlier,
+uncertified 512-rank run (about 466\,GiB). Re-derive it from the certified
+run (wave 62902345, step \texttt{w32n-rma}) or state its source.}
 
 \framing{Give the same breakdown in matrix terms: bytes per nonzero
 contribution (13), nonzeros of $L$ and $R$ (the index), and the expanded
@@ -188,8 +207,8 @@ cost estimate, queue items, halos and whole-giant cleanup.
 exactly to its local seed count and keeps it until alignment is done
 (Section~\ref{sec:impl:o4}). On hsapiens90.chr6 at $f=100$ this is
 893,784,806,949 directed seeds, 10.57\,TiB at 13 bytes per record, or up to
-349.27\,GiB of producer data on one node at 32 nodes with four ranks per
-node.
+349.27\,GiB of producer data on one node at 32 nodes, at four and at 16
+ranks per node.
 
 \paragraph{Bounded producer epochs.} Algorithm~\ref{alg:epochs} summarizes them. With a per-rank budget $B$
 (\texttt{PGA\_SEED\_EPOCH\_BYTES}), the pipeline instead regenerates seeds
@@ -288,6 +307,24 @@ with task ranges that split an anchor.
 Two undefined-behaviour bugs in the vendored ONE library's schema parser,
 found by UBSan, were fixed. The independent reference is pristine FastGA
 178afcb. On small6 and yeast7 it matches our output exactly. On primates4
-and primates14 the comparison uses FastGA with the existing self-straddle
-coordinate correction, because pristine FastGA differs from it by 218/602
-and 528/1,654 rows (pristine-only/corrected-only).
+and primates14 the comparison uses FastGA with the self-straddle fix of
+Section~\ref{sec:methods:overview}, because pristine FastGA differs from it
+by 218/602 and 528/1,654 rows (pristine-only/corrected-only).
+
+PAF conversion is the last place where ranks can interfere. The
+converter, \texttt{ALNtoPAF}, splits its work over threads that write
+temporary files
+named by process ID into the current directory, and process IDs are unique
+only within a node. When every rank converted in the shared run directory,
+two ranks on different nodes that drew the same process ID overwrote each
+other's temporaries. This never happened at 256 ranks or fewer, but the
+first 512-rank $f=100$ run failed the exact check: four ranks' files held
+7,856 duplicated rows, 7,291 missing rows and 13 spliced lines, while the
+seed counts matched. Each rank now converts in its own scratch directory.
+A regression test runs two converters with the same temporary name in a
+shared directory, where they collide, and in private directories, where
+they do not; forcing real \texttt{ALNtoPAF} processes onto one process ID
+reproduced the corruption in a shared directory and exact output in
+private ones. All 32-node runs in Table~\ref{tab:human16} use this build
+(f11a445) and match the reference.
+% Failed run: wave 62894191 step w32s-run (eaa144c). Fix: PR #29, commit f11a445; regression R-07 in tests/unit/test_run_cmd.c.

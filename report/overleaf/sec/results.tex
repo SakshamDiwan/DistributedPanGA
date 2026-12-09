@@ -71,8 +71,10 @@ We ran \sys{} and FastGA on the four pangenomes in
 Table~\ref{tab:datasets} and compared their output and their running time.
 \sys{} ran on one to 32 nodes; FastGA, which uses threads on a
 single machine, ran on one node. All runs used dedicated CPU nodes on
-Perlmutter, each with 128 cores and 512\,GiB of memory, of which about
-504\,GiB is available to programs. We write GiB for $2^{30}$ bytes and TiB for
+Perlmutter, each with 128 cores and 512\,GiB of memory, of which Slurm
+allocates 476.37\,GiB to a job.
+% 476.37 GiB = AllocTRES mem=15,609,664 MiB over 32 nodes (wave 62902345, file allocation).
+We write GiB for $2^{30}$ bytes and TiB for
 $2^{40}$ bytes throughout. Both tools used FastGA's default parameters
 unless a cutoff $f$ is given. \sys{} generates seeds either with the
 native merge (FastGA's own seed merge, run per rank) or with the sparse
@@ -81,8 +83,9 @@ materialized (every seed in memory) or in bounded epochs
 (Section~\ref{sec:impl:epochs}). Every \sys{} run in
 Sections~\ref{sec:results:balance} to~\ref{sec:results:human} and in
 Tables~\ref{tab:pipeline}, \ref{tab:previous} and~\ref{tab:f50} uses the
-native merge with materialized storage: those runs predate the other two
-options. Section~\ref{sec:results:seeds} compares all four combinations.
+native merge with materialized storage. Those runs predate the other two
+options, except the 32-node $f=100$ run of Section~\ref{sec:results:human},
+which is the native materialized run of Table~\ref{tab:human16}. Section~\ref{sec:results:seeds} compares all four combinations.
 
 \todo[R7]{Missing detail: node CPU model, compiler and flags, Cray MPICH
 version, FastGA commit, file system for the GDB and scratch, and the
@@ -96,7 +99,9 @@ which uses four threads.
 \todo[R3]{Rank density: Section~\ref{sec:results:seeds} reports a grid at
 16 ranks per node (Table~\ref{tab:human16}, runs queued) next to earlier
 runs at four and eight (Table~\ref{tab:human-earlier}). When the grid
-passes, use it to answer the 16-rank question below.}
+passes, use it to answer the 16-rank question below.
+\par\smallskip\textbf{Status 9 Dec.} The grid passed (Table~\ref{tab:human16});
+the 16-rank question below is still open for $f=10$ and $f=50$.}
 
 \todo[R3]{Say why the multi-node runs of
 Sections~\ref{sec:results:balance} to~\ref{sec:results:human} use 16 ranks
@@ -104,7 +109,10 @@ on 128-core nodes, and report more ranks per node at $f=10$ and $f=50$,
 where memory allows it. At $f=100$ this is now measured in
 Section~\ref{sec:results:seeds}: runs at 4, 8 and 16 ranks per node, with
 materialized storage at 16 ranks per node on 32 nodes predicted to leave
-about 10\,GiB of headroom (Table~\ref{tab:human16}, pending).}
+about 10\,GiB of headroom (Table~\ref{tab:human16}, pending).
+\par\smallskip\textbf{Status 9 Dec.} Measured: 10.40\,GiB predicted
+headroom; the sparse run peaked at 467.68\,GiB, 8.69\,GiB below the
+allocation.}
 
 \todo[R2]{``Equal core counts'' is not exact while the sort uses four threads
 per rank. Either run the sort single-threaded for these comparisons or say
@@ -142,7 +150,17 @@ yeast7, primates4.chr6, primates14.chr6 and hsapiens90.chr6 at $f=10$ and
 hsapiens90.chr6 at $f=50$, from 8 to 512 ranks, compared as sorted PAF.
 At $f=100$ there is no FastGA reference for hsapiens90.chr6; there the
 output agrees across all four combinations of seed generator and storage mode
-(Section~\ref{sec:results:seeds}, Table~\ref{tab:seed-correct}).
+(Section~\ref{sec:results:seeds}, Table~\ref{tab:seed-correct}). It is also
+the same at every rank count: the 21,625,819-row output is byte-identical
+on 128, 256 and 512 ranks at 16 ranks per node, with both seed generators
+and, on 512 ranks, both storage modes, in addition to the earlier runs at
+four and eight ranks per node. Each bounded run reproduced the seed census
+of every producer, and two 128-rank runs in separate allocations gave the
+same output.
+\todo[R1]{Correctness at $f=50$ on 512 ranks: the certified $f=50$ runs
+reach 256 ranks (Table~\ref{tab:seed-correct}). Find the PAF check of a
+512-rank $f=50$ run (for example the runs of Table~\ref{tab:f50}) or scope
+the claim above to 256 ranks.}
 
 \framing{The matrix view offers a check for $f=100$ that needs no
 reference: the product is a multiset, so its seed count per nonzero must be
@@ -154,6 +172,9 @@ dynamic queue.}
 The earlier report of one missing alignment in the 64-rank human run was
 this FastGA bug: released FastGA's output depends on the order in which it
 processes tasks, and \sys{} processes them in a different order.
+
+\yifan[R1]{Missing one alignment in the rank-64 case is weird. It makes me feel
+there may be a race or something that could also affect the rank-4 runs.}
 
 
 \subsection{Load balance and time on the same nodes}\label{sec:results:balance}
@@ -261,9 +282,11 @@ alignments, which \sys{} reproduces at every rank count.
 Table~\ref{tab:f50} gives its strong scaling from 4 to 32 nodes. At 64
 ranks the previous version took 1,189.0\,s in the alignment stage and the
 current one 987.5\,s, on the same nodes. A later build, which sizes the
-bookkeeping for split tasks by their expected work, brings 512 ranks to
+bookkeeping for split tasks by their expected work, brought 512 ranks to
 181.3\,s in the alignment stage and 203.5\,s in total, 73$\times$ less than
-FastGA's one-node run.
+FastGA's one-node run; this run has no recorded PAF check (see the R1 box
+below). The certified bounded runs of Table~\ref{tab:f50-bounded} take
+278.95\,s on 32 nodes at eight ranks per node, 53$\times$ less.
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6 at $f=50$, alignment stage in seconds, 16 ranks per
@@ -294,7 +317,10 @@ nodes if memory allows, and 64 nodes. Done elsewhere: total-time $f=50$
 scaling from 8 to 32 nodes (Table~\ref{tab:f50-bounded}, medians of three),
 and $f=100$ from the smallest node count that fits: 16 nodes at eight ranks
 per node (Table~\ref{tab:human-earlier}) and 8 nodes at 16
-(Table~\ref{tab:human16}, pending).}
+(Table~\ref{tab:human16}, pending).
+\par\smallskip\textbf{Status 9 Dec.} 8 nodes at 16 ranks per node passed
+(74.2 minutes native, 71.9 sparse, bounded). Total times for
+Table~\ref{tab:f50}, and 1, 2 and 64 nodes, are still open.}
 
 \paragraph{$f=100$.} \sys{} stores $894\times10^9$ seed records
 (both orientations of each seed pair), 10.6\,TiB.
@@ -307,17 +333,31 @@ and both storage modes (Table~\ref{tab:human16}). Extraction takes
 1,240.53\,s, and the slowest rank aligns within 1.002 times the average.
 Each stage time is the maximum over ranks, and different ranks are slowest
 in different stages, so the four sum to 1,298.96\,s, more than the run.
+\todo[R1]{Provisional explanation of the 1,294.94\,s stage sum against
+the 1,278.5\,s run; confirm with Saksham how these stage times were
+measured.
+\par\smallskip\textbf{Status 9 Dec.} Explained from the source:
+\texttt{pga-mpi-merge} reduces each stage time with \texttt{MPI\_MAX} and
+reports their sum. The paragraph now uses the certified run (1,298.96\,s
+against 1,285.11\,s).}
 % wave 62902345 step w32n-rma, build f11a445: seconds; pga-mpi-merge.timing.csv; align_s max/mean over 512 ranks
 In an earlier build, splitting the k-mers at 12 rather than 5
 bases (Section~\ref{sec:alg:mpi}) nearly halved the same run, from 2,394\,s
 to 1,278.5\,s: with whole 5-base buckets one rank held
 4.5 times the average seeds, and every step before alignment waited for it.
 
-\todo[R1]{The 5- against 12-base comparison (2,394\,s against
-1,278.5\,s) and the 203.5\,s at $f=50$ have no certified job record and
-predate the \texttt{ALNtoPAF} fix (PR \#29), which affected only runs of
-more than one node; find their sources and PAF checks or repeat them. The
-$f=100$ figure above is now the certified run (9 December).}
+\todo[R1]{The 512-rank figures in this paragraph (1,278.5\,s, stage
+times, balance 1.002) and the 203.5\,s at $f=50$ have no certified job
+record; the job cited in Table~\ref{tab:pipeline} for 512 ranks is labelled
+$f=10$. Agreed with Saksham (8 December): the $f=100$ figure is replaced by
+the native materialized 32-node, 16-rank run of Table~\ref{tab:human16}
+once it passes. The $f=50$ figure still needs its source and PAF check, or
+replacement by a certified run.
+\par\smallskip\textbf{Status 9 Dec.} $f=100$ done: run time, stage times
+and balance now come from wave 62902345 (balance 1.002 reproduced). Still
+open: the 5- against 12-base comparison (2,394 against 1,278.5\,s) and the
+203.5\,s at $f=50$, both without a job record and older than the
+\texttt{ALNtoPAF} fix (PR \#29), which affected only multi-node runs.}
 
 \framing{Present this as the evaluation of the lemma's partition: the same
 product, two column partitions (whole 5-base buckets against splits down to
@@ -341,7 +381,10 @@ and~\ref{fig:scaling} when the queued runs (Slurm 62902345;
 for the coauthors' tables, still open: merge Tables~\ref{tab:pipeline}
 and~\ref{tab:previous}; keep one of Table~\ref{tab:f50} (16 ranks per
 node, older build, single runs) and Table~\ref{tab:f50-bounded} (eight
-ranks per node, medians of three), or label the difference.}
+ranks per node, medians of three), or label the difference.
+\par\smallskip\textbf{Status 9 Dec.} Tables~\ref{tab:human16}
+and~\ref{tab:human-stages} and Figures~\ref{fig:tradeoff}
+and~\ref{fig:scaling} are filled; the table suggestions are still open.}
 
 This section evaluates the two choices of
 Sections~\ref{sec:impl:spgemm} and~\ref{sec:impl:epochs}: how seeds are
@@ -371,8 +414,10 @@ and storage mode (Table~\ref{tab:human-earlier}).
 \begin{table}[!htb]
 \caption{The reference each input is checked against. Rows include
 duplicates. Pristine: standalone FastGA 178afcb. Corrected: FastGA with the
-self-straddle coordinate fix. Distributed: our own output, required to
-agree across the listed runs.}\label{tab:seed-correct}
+self-straddle fix (Section~\ref{sec:methods:overview}). Distributed: our
+own output, required to agree across the listed runs. The last row is the
+grid of Table~\ref{tab:human16}: both kernels, bounded storage on 8, 16 and
+32 nodes and materialized storage on 32.}\label{tab:seed-correct}
 \small\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lrlrl@{}}
 \toprule
@@ -392,8 +437,8 @@ primates14 & 10 & corrected & 4,578,682 & both kernels, bounded \\
 hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
 % 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125, 62782220, 62814256, 62820729, 62838184
 hsapiens90.chr6 & 100 & distributed & 21,625,819 & both kernels, both storages \\
-% 62882562 (w16s-run, w16n-run), 62893980 (w8s-run, w8n-run), 62882563 (w8s-run, checked post hoc); queued: 62902345
-hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 8, 16, 32 nodes bounded and 32 materialized, both kernels \\
+% 62882562 (w16s-run, w16n-run), 62893980 (w8s-run, w8n-run), 62882563 (w8s-run, repeat), 62902345 (w32s-run, w32n-run, w32n-rma, w32s-rma)
+hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16/node, 8--32 nodes \\
 \botrule
 \end{tabular}
 \end{table}
@@ -402,48 +447,56 @@ hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 8, 16, 32 node
 Table~\ref{tab:human16} crosses the two choices at 16 ranks per node, the
 density of the earlier sections. Bounded storage uses 4\,GiB per rank
 (64\,GiB of seed windows per node) on 8, 16 and 32 nodes; materialized
-storage needs 10.57\,TiB of seed windows and runs only on 32 nodes. All
-eight runs are single trials. The 8- and 16-node runs use executable
-eaa144c; the 32-node runs use f11a445, which differs only in running the
-PAF converter in a private directory per rank. On 32
-nodes a fresh 512-rank census precedes the runs. Materialized storage at
-this density is predicted to peak near 466\,GiB per node against a job
-limit of 476\,GiB, so those two runs are admitted by a gate calibrated on
-measured peaks, which requires at least 8\,GiB of predicted headroom.
+storage needs 10.57\,TiB of seed windows and runs only on 32 nodes. Every
+cell is a single trial. Within a node count the two kernels share the
+executable, the CPU binding (16 ranks of eight cores per node) and every
+runtime setting except the seed kernel. The 8- and 16-node runs use
+executable eaa144c; the 32-node runs use f11a445, which differs only in
+running the PAF converter in a private directory per rank
+(Section~\ref{sec:impl:checks}). On 32 nodes a fresh 512-rank census
+precedes the runs. All nine runs, including the repeat, reproduced the
+reference output.
 
-On 16 nodes both kernels ran the planned 14 epochs and reproduced the
-reference output. The sparse product took 39.9 minutes and the native merge
-41.0 minutes; the fullest node peaked at 206.28 and 203.99\,GiB, 92.80 and
-95.09\,GiB below the 299.08\,GiB model. The two runs share the executable,
-the CPU binding (16 ranks of eight cores per node) and every runtime setting
-except the seed kernel. For comparison, the same 256 ranks at eight per node
-on 32 nodes took a median of 34.2 minutes with the sparse product
-(Table~\ref{tab:human-earlier}, build ecc6efd). On 8 nodes both kernels
-ran 26 epochs and reproduced the reference: the sparse product took 71.9
-minutes and the native merge 74.2 minutes, with node peaks of 213.15 and
-216.10\,GiB, 115.89 and 112.94\,GiB below the 329.04\,GiB model. A second
-sparse run in a separate allocation took 72.2 minutes.
+\paragraph{Bounded storage.} Every bounded run used exactly its planned
+epochs: 26, 14 and 7 on 8, 16 and 32 nodes. The native merge took 74.2,
+41.0 and 21.8 minutes and the sparse product 71.9, 39.9 and 21.2 minutes.
+From 8 to 16 nodes the speedup is 1.81 with the native merge and 1.80 with
+the sparse product, a parallel efficiency of 90\%; from 16 to 32 nodes it
+is 1.88 with both, 94\%; over the whole range from 8 to 32 nodes it is
+3.40 and 3.39, 85\%. The run therefore cost little more as nodes were
+added: 9.89, 10.93 and 11.64 node-hours with the native merge, and 9.59,
+10.63 and 11.33 with the sparse product. The fullest node peaked at
+173.66 to 216.10\,GiB, lower on more nodes, and 92.80 to 115.89\,GiB below
+the planned model. A second sparse run on 8 nodes, in a separate
+allocation, took 72.2 minutes and gave the same output. The same 256 ranks
+at eight per node on 32 nodes took a median of 34.2 minutes with the
+sparse product (Table~\ref{tab:human-earlier}, build ecc6efd), against
+39.9 minutes on 16 nodes here.
+% node-hours = seconds x nodes / 3600; seconds 4,449.52/2,458.73/1,309.17 native, 4,316.73/2,391.02/1,274.67 sparse.
 
-On 32 nodes all four runs reproduced the reference. With bounded storage
-(7 epochs) the native merge took 21.8 minutes and the sparse product 21.2,
-peaking at 182.63 and 173.66\,GiB against a 282.86\,GiB model; from 16
-nodes that is a speedup of 1.88 for both kernels. Materialized storage
-passed the gate with 10.40\,GiB of predicted headroom (465.97 against
-476.37\,GiB). The native merge took 21.4 minutes and peaked at
-463.49\,GiB; the sparse product took 19.4 minutes and peaked at
-467.68\,GiB, 1.71\,GiB above the prediction and 8.69\,GiB below the
-limit. Bounded storage thus cut the node peak by 61\% for the native merge
-and 63\% for the sparse product, at a cost of 1.9\% and 9.5\% in wall
-time. Bounded storage on 16 nodes used about as many node-hours as
-materialized storage on 32: 10.93 against 11.42 with the native merge and
-10.63 against 10.34 with the sparse product.
+\paragraph{Materialized storage.} At this density materialized storage is
+predicted to peak near 466\,GiB per node against the 476.37\,GiB that
+Slurm allocates, so its runs are admitted by a gate calibrated on measured
+peaks, which requires at least 8\,GiB of predicted headroom. Both runs
+passed with 10.40\,GiB (465.97 against 476.37\,GiB). The native merge took
+21.4 minutes and peaked at 463.49\,GiB; the sparse product took 19.4
+minutes and peaked at 467.68\,GiB, 1.71\,GiB above the prediction and
+8.69\,GiB below the allocation. On the same 32 nodes, bounded storage cut
+the node peak by 61\% with the native merge and 63\% with the sparse
+product, for 1.9\% and 9.5\% more wall time. Bounded storage on 16 nodes
+used about as many node-hours as materialized storage on 32: 10.93 against
+11.42 with the native merge, and 10.63 against 10.34 with the sparse
+product. On 8 nodes it used fewer, 9.89 and 9.59.
 
 \todo[R1]{All 16-ranks-per-node runs are in (9 December; waves 62893980,
 62882562, 62902345), settings checked from \texttt{configuration},
 \texttt{binary.sha256} and \texttt{placement}. The materialized sparse peak
 exceeded the gate's prediction by 1.71\,GiB, inside the 8\,GiB required
 headroom; recalibrate the gate before running closer to the limit. Next:
-coauthor review, then update the abstract and introduction.}
+coauthor review, then update the abstract and introduction.
+\par\smallskip\textbf{Status 9 Dec.} Abstract and introduction updated
+with certified numbers; coauthor review and the gate recalibration are
+open.}
 
 \begin{table*}[!t]
 \caption{hsapiens90.chr6 at $f=100$ with 16 ranks per node: native and
@@ -491,13 +544,31 @@ per rank is unchanged (1,982.15\,s at 1\,GiB and 1,967.60\,s at 4\,GiB): the
 work is the same, but every epoch ends when its slowest item does. Fewer
 epochs mean fewer such waits: 4\,GiB cuts cleanup to 567.36\,s, and 32
 nodes, with 14 epochs, to 174.26\,s.
-At 512 ranks the same pattern holds at smaller scale. Bounded storage
-adds 70\,s of planning and raises cleanup from 17.77 to 53.74\,s and
-claims from 70.65 to 106.77\,s, but its fill is faster (136.28 against
-254.94\,s native), and alignment is within 1.1\% of the materialized runs.
-Native counting is again about 3.5 times slower than sparse (46.04 against
-13.07\,s); with materialized storage the sparse product also fills faster
-(167.09 against 254.94\,s), which accounts for most of its 2-minute lead.
+
+\todo[R5]{Fill the four 32-node, 16-rank columns from the queued runs
+(\texttt{epoch\_stages.py}) and describe them here.
+\par\smallskip\textbf{Status 9 Dec.} Done (wave 62902345); the script
+reproduces the published 16$\times$8 native column exactly.}
+
+At 512 ranks (the four right-hand columns) the same storage pattern holds
+at a smaller scale. Bounded storage adds 70\,s of planning and raises
+cleanup from 17.77 to 53.74\,s and claims and waits from 70.65 to
+106.77\,s, but its fill is faster than the native materialized fill
+(136.28 against 254.94\,s), and alignment is within 1.1\% of the
+materialized runs.
+
+\paragraph{Seed kernels at 512 ranks.} These columns also compare the two
+kernels on the same 32 nodes and executable. The sparse product counts
+seeds 3.5 times faster than the native merge: 13.07 against 46.04\,s on
+the slowest rank with bounded storage and 13.01 against 45.80\,s with
+materialized storage. With materialized storage it also fills the seed
+windows 1.53 times faster (167.09 against 254.94\,s), and the whole run
+finishes 2.0 minutes sooner, 19.4 against 21.4 minutes (9.4\%). With
+bounded storage both kernels fill from the same anchor index and take the
+same time (136.29 against 136.28\,s), so only counting differs and the
+sparse run is 2.6\% faster (21.2 against 21.8 minutes); it was 3.0\% and
+2.8\% faster on 8 and 16 nodes. Alignment, 663 to 671\,s, does not depend
+on the kernel.
 
 \begin{table*}[!t]
 \caption{Stage times for hsapiens90.chr6 at $f=100$, in seconds on the
@@ -568,7 +639,8 @@ materialized run used four ranks per node and build c685142, the 32-node
 bounded runs eight and build ecc6efd. Alignment, which dominates, runs one
 thread per rank, so they compare feasible configurations rather than
 isolating storage; Table~\ref{tab:human16} makes that comparison at one
-density and on one executable.
+density, with executables that differ only in where the PAF converter
+runs.
 
 \begin{table*}[!t]
 \caption{Earlier hsapiens90.chr6 runs at $f=100$, four or eight ranks per
@@ -607,46 +679,68 @@ genome, worker and exchange buffers and a fixed allowance for cleanup gives
 a per-node memory model, and a run is admitted only if the model plus
 32\,GiB fits the node. Tables~\ref{tab:human-earlier}
 and~\ref{tab:f50-bounded} give the model next to the measured peak. Every
-run used exactly the planned epochs. The model exceeded the median measured
-peak by 63 to 88\,GiB in every configuration and every individual run's
-peak by at least 42\,GiB; the closest was the third 32-node $f=100$ run,
-which peaked at 143.72\,GiB against a median of 122.74\,GiB. The model never
-underestimated. A user can therefore choose the largest budget whose model
-fits; at $f=100$ a planning job takes 5 to 8 minutes on 16 nodes.
+run used exactly the planned epochs. In Tables~\ref{tab:human-earlier}
+and~\ref{tab:f50-bounded} the model exceeded the median measured peak by
+63 to 88\,GiB in every configuration and every individual run's peak by at
+least 42\,GiB; the closest was the third 32-node $f=100$ run, which peaked
+at 143.72\,GiB against a median of 122.74\,GiB. At 16 ranks per node
+(Table~\ref{tab:human16}) the margin was 92.80 to 115.89\,GiB. The bounded
+model never underestimated. A user can therefore choose the largest budget
+whose model fits; at $f=100$ a planning job takes 5 to 8 minutes on 16
+nodes at eight ranks per node, and 1.6 to 7.7 minutes on 32 to 8 nodes at
+16. The separate admission gate for materialized storage is less
+conservative by design: it predicted 465.97\,GiB, and the sparse run
+peaked 1.71\,GiB higher, inside its 8\,GiB headroom.
+% planning seconds (16 ranks/node): 96.29/133.57 (32 nodes), 183.00/262.09 (16), 331.33/334.04/462.28 (8)
 
 \begin{figure}[!htb]
 \centering
 \begin{tikzpicture}
-\begin{axis}[width=\columnwidth, height=5.2cm,
+\begin{axis}[width=\columnwidth, height=6.2cm,
   xlabel={Peak memory per node (GiB)}, ylabel={Wall time (s)},
-  xmin=80, xmax=460, ymin=1500, ymax=5600,
-  legend style={font=\footnotesize, at={(0.98,0.98)}, anchor=north east},
+  xmin=90, xmax=500, ymin=900, ymax=5600,
+  legend columns=2, legend cell align=left,
+  legend style={font=\scriptsize, at={(0.5,-0.24)}, anchor=north, draw=none},
   every node near coord/.append style={font=\scriptsize},
   tick label style={font=\footnotesize}, label style={font=\small}]
-\addplot[only marks, mark=*, nodes near coords, point meta=explicit symbolic,
-  every node near coord/.append style={anchor=south west}]
-  coordinates {(114.25,5113.83)[1\,GiB] (136.57,3688.15)[4\,GiB] (163.56,3330.54)[8\,GiB]};
-\addlegendentry{sparse, bounded, 16 nodes}
-\addplot[only marks, mark=triangle*, mark size=3pt] coordinates {(137.71,3816.72)};
-\addlegendentry{native, bounded, 16 nodes}
-\addplot[only marks, mark=square*, nodes near coords, point meta=explicit symbolic,
-  every node near coord/.append style={anchor=west}]
-  coordinates {(122.74,2050.93)[4\,GiB]};
-\addlegendentry{sparse, bounded, 32 nodes}
-\addplot[only marks, mark=o, mark size=3pt, nodes near coords, point meta=explicit symbolic,
-  every node near coord/.append style={anchor=east}]
-  coordinates {(424.00,2830.60)[sparse] (425.34,3307.36)[native]};
-\addlegendentry{materialized, 32 nodes}
+% Earlier runs, four or eight ranks per node (Table human-earlier), grey
+\addplot[only marks, mark=*, black!45, nodes near coords, point meta=explicit symbolic,
+  every node near coord/.append style={anchor=south west, black!60}]
+  coordinates {(114.25,5113.83)[1\,GiB] (136.57,3688.15)[4\,GiB] (163.56,3330.54)[8\,GiB]
+               (122.74,2050.93)[] (137.71,3816.72)[]};
+\addlegendentry{earlier, bounded (Table~\ref{tab:human-earlier})}
+\addplot[only marks, mark=o, mark size=2.5pt, black!45]
+  coordinates {(424.00,2830.60) (425.34,3307.36)};
+\addlegendentry{earlier, materialized}
+% 16 ranks per node (Table human16): waves 62893980, 62882562, 62902345
+\addplot[only marks, mark=triangle*, mark size=3pt, blue!70!black, nodes near coords,
+  point meta=explicit symbolic, every node near coord/.append style={anchor=south west, xshift=1pt, yshift=1pt, blue!70!black}]
+  coordinates {(216.10,4449.52)[8] (203.99,2458.73)[16] (182.63,1309.17)[32]};
+\addlegendentry{native, bounded, 16/node}
+\addplot[only marks, mark=diamond*, mark size=3pt, red!75!black]
+  coordinates {(213.15,4316.73) (206.28,2391.02) (173.66,1274.67)};
+\addlegendentry{sparse, bounded, 16/node}
+\addplot[only marks, mark=triangle, mark size=3pt, thick, blue!70!black]
+  coordinates {(463.49,1285.11)};
+\addlegendentry{native, materialized, 16/node}
+\addplot[only marks, mark=diamond, mark size=3pt, thick, red!75!black]
+  coordinates {(467.68,1163.69)};
+\addlegendentry{sparse, materialized, 16/node}
 \end{axis}
 \end{tikzpicture}
-\caption{Time against memory for hsapiens90.chr6 at $f=100$, earlier runs
-at four or eight ranks per node (Table~\ref{tab:human-earlier}). Bounded
-storage trades a smaller node peak for time; a larger budget or more nodes
-recovers it. Points with three runs are medians.}\label{fig:tradeoff}
+\caption{Time against memory for hsapiens90.chr6 at $f=100$. Grey: earlier
+runs at four or eight ranks per node (Table~\ref{tab:human-earlier}; the
+1, 4 and 8\,GiB labels are the budgets of the sparse runs on 16 nodes).
+Colour: the 16-ranks-per-node runs of Table~\ref{tab:human16}, labelled
+with the number of nodes; all materialized points are on 32 nodes.
+Bounded storage trades a smaller node peak for time; more nodes or a
+larger budget recover it. Points with three runs are
+medians.}\label{fig:tradeoff}
 \end{figure}
 
 \todo[R5]{Add the eight 16-rank runs of Table~\ref{tab:human16} to
-Figure~\ref{fig:tradeoff} as a second marker set.}
+Figure~\ref{fig:tradeoff} as a second marker set.
+\par\smallskip\textbf{Status 9 Dec.} Done (coloured marks).}
 
 \paragraph{Kernel and storage on small inputs.} Table~\ref{tab:small}
 compares the two kernels on the same placement. The sparse product cut
@@ -760,35 +854,53 @@ Nodes & Ranks & Runs & Epochs & Wall (s) & Speedup & Eff. & Peak GiB & Model GiB
 \begin{figure}[!htb]
 \centering
 \begin{tikzpicture}
-\begin{axis}[width=\columnwidth, height=5.2cm, xmode=log, ymode=log,
+\begin{axis}[width=\columnwidth, height=6.2cm, xmode=log, ymode=log,
   log basis x=2, xtick={8,16,32}, xticklabels={8,16,32},
-  xlabel={Nodes (eight ranks per node)}, ylabel={Wall time (s)},
+  xlabel={Nodes}, ylabel={Wall time (s)},
   xmin=6.5, xmax=40, ymin=200, ymax=5000,
   ytick={250,500,1000,2000,4000}, yticklabels={250,500,1000,2000,4000},
-  legend style={font=\footnotesize, at={(0.02,0.02)}, anchor=south west},
+  legend columns=2, legend cell align=left,
+  legend style={font=\scriptsize, at={(0.5,-0.24)}, anchor=north, draw=none},
   tick label style={font=\footnotesize}, label style={font=\small}]
-% f=100: medians with min--max (16: 62723776, 62733094/95; 32: 62814256, 62820729, 62838184)
-\addplot[mark=square*, error bars/.cd, y dir=both, y explicit]
+% f=100, sparse, 4 GiB, 8 ranks/node: medians with min--max (16: 62723776, 62733094/95; 32: 62814256, 62820729, 62838184)
+\addplot[mark=square*, black!55, error bars/.cd, y dir=both, y explicit]
   coordinates {(16,3688.15) -= (0,3.90) += (0,12.71)
                (32,2050.93) -= (0,2.11) += (0,1.75)};
-\addlegendentry{$f=100$}
-\addplot[dashed, domain=16:32, samples=2, forget plot] {3688.15*16/x};
-% f=50: medians of three with min--max
-\addplot[mark=*, error bars/.cd, y dir=both, y explicit]
+\addlegendentry{$f=100$, sparse, 8/node}
+% f=50, sparse, 4 GiB, 8 ranks/node: medians of three with min--max
+\addplot[mark=*, black, error bars/.cd, y dir=both, y explicit]
   coordinates {(8,953.10) -= (0,2.09) += (0,0.98)
                (16,508.89) -= (0,5.02) += (0,0.07)
                (32,278.95) -= (0,0.29) += (0,0.11)};
-\addlegendentry{$f=50$}
-\addplot[dashed, domain=8:32, samples=2] {953.10*8/x};
+\addlegendentry{$f=50$, sparse, 8/node}
+% f=100, 4 GiB, 16 ranks/node, single runs (Table human16)
+\addplot[mark=triangle*, mark size=2.5pt, blue!70!black]
+  coordinates {(8,4449.52) (16,2458.73) (32,1309.17)};
+\addlegendentry{$f=100$, native, 16/node}
+\addplot[mark=diamond*, mark size=2.5pt, red!75!black]
+  coordinates {(8,4316.73) (16,2391.02) (32,1274.67)};
+\addlegendentry{$f=100$, sparse, 16/node}
+\addplot[only marks, mark=triangle, mark size=2.5pt, thick, blue!70!black] coordinates {(32,1285.11)};
+\addlegendentry{native, materialized}
+\addplot[only marks, mark=diamond, mark size=2.5pt, thick, red!75!black] coordinates {(32,1163.69)};
+\addlegendentry{sparse, materialized}
+\addplot[dashed, black!60, domain=8:32, samples=2] {953.10*8/x};
 \addlegendentry{ideal}
+\addplot[dashed, black!60, domain=8:32, samples=2, forget plot] {4449.52*8/x};
+\addplot[dashed, black!60, domain=16:32, samples=2, forget plot] {3688.15*16/x};
 \end{axis}
 \end{tikzpicture}
-\caption{Strong scaling of hsapiens90.chr6 with the sparse product and
-4\,GiB epochs, eight ranks per node. Medians of three with min--max bars
-(the bars are smaller than the marks); dashed lines show ideal scaling
-from the smallest node count.}\label{fig:scaling}
+\caption{Strong scaling of hsapiens90.chr6 with 4\,GiB bounded epochs,
+and materialized storage as single 32-node points. Black and grey:
+sparse product at eight ranks per node, medians of three with min--max
+bars (smaller than the marks). Colour: 16 ranks per node, single runs
+(Table~\ref{tab:human16}); open marks are materialized. Dashed lines show
+ideal scaling from the smallest node count of each series (from the
+native series for 16 ranks per node).}\label{fig:scaling}
 \end{figure}
 
 \todo[R5]{Add the 16-rank $f=100$ series from Table~\ref{tab:human16} to
 Figure~\ref{fig:scaling} (native and sparse, bounded, 8, 16 and 32 nodes;
-materialized as single 32-node points), single runs marked as such.}
+materialized as single 32-node points), single runs marked as such.
+\par\smallskip\textbf{Status 9 Dec.} Done (coloured series; caption marks
+single runs).}

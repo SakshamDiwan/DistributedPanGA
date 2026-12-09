@@ -3,7 +3,8 @@
 \paragraph{FastGA\@.} FastGA~\cite{fastga} aligns genomes on one machine. It
 builds a sorted $k$-mer index, generates seeds from it, chains the seeds
 and aligns them (Section~\ref{sec:methods:fastga}). \sys{} reuses
-its seed-merge and alignment code unchanged.
+its alignment code and, as one of two seed generators, its seed merge,
+with one FastGA bug fixed (Section~\ref{sec:methods:overview}).
 
 \paragraph{Pangenome self-alignment.} Unpublished prior work~\cite{garrison} showed that
 running FastGA once on all haplotypes together is about 17$\times$ faster

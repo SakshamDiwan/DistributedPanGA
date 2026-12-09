@@ -7,7 +7,7 @@ single scan finds matches between every pair of
 haplotypes~\cite{garrison}. FastGA runs on one machine, so its running time
 is bounded by that machine's cores and the inputs it can handle by that
 machine's memory. Raising the frequency cutoff $f$ makes both grow quickly:
-on 90 human chromosome-6 haplotypes, FastGA takes 22 minutes at $f=10$,
+on 90 human chromosome-6 haplotypes, FastGA takes about 25 minutes at $f=10$,
 4 hours 7 minutes at $f=50$, and at $f=100$ it runs out of memory on a
 512\,GiB node, because the input then produces 10.6\,TiB of seeds.
 
@@ -42,20 +42,31 @@ the contributions.}
 
 
 This paper presents \sys{}, an MPI version of FastGA's
-self-alignment, and evaluates it on four pangenomes. Its alignments match
-FastGA's on every run, from 8 to 512 ranks, once a bug in FastGA that made
-its output depend on the order of its tasks is fixed. Work is handed out
+self-alignment, and evaluates it on four pangenomes. Wherever FastGA can
+run, \sys{}'s output is byte-identical to FastGA's at every rank count
+tested, from 8 to 512, once a bug in FastGA that made its output depend on
+the order of its tasks is fixed. Where FastGA runs out of memory, the
+output is identical across both seed generators, both storage modes and
+128 to 512 ranks. Work is handed out
 through a dynamic queue using a cost estimate per task, and very large
 tasks are split across ranks, so the slowest rank's aligning time is at
 most 1.05 times the average. On 90 human chromosome-6 haplotypes
-(15.5\,Gbp), \sys{} finishes $f=50$ in 3.4 minutes on 32 nodes and $f=100$, which FastGA cannot
-run on one node, in 21.4 minutes on 32 nodes. Generating seeds in bounded
-epochs cuts the fullest node's memory at $f=100$ from 463 to 183\,GiB for
-2\% more time, and runs the same input on 8 nodes in 74 minutes
-(Table~\ref{tab:human16}).\todo[R1]{The 3.4-minute $f=50$ figure still needs
-its job record and PAF check (Section~\ref{sec:results:human}); it
-predates the \texttt{ALNtoPAF} fix (PR \#29). The $f=100$ figure is the
-certified run of Table~\ref{tab:human16} (9 December).}
+(15.5\,Gbp), \sys{} finishes $f=50$ in 4.6 minutes on 32 nodes, 53 times
+faster than FastGA on one node (sparse seed product, bounded epochs), and
+$f=100$, which FastGA cannot run on one node, in 21.4 minutes on 32 nodes
+(native merge, all seeds in memory). Generating seeds in bounded epochs cuts
+the fullest node's memory at $f=100$ from 463 to 183\,GiB for 2\% more
+time, runs the same input on 8 nodes in 74 minutes, and keeps 85\%
+parallel efficiency from 8 to 32 nodes (Table~\ref{tab:human16}).\todo[R1]{Uncertified 512-rank runtimes. The 21-minute $f=100$
+figure is to be replaced by the native materialized 32-node, 16-rank run of
+Table~\ref{tab:human16} once it passes (agreed with Saksham); the
+3.4-minute $f=50$ figure still needs its job record and PAF check
+(Section~\ref{sec:results:human}).
+\par\smallskip\textbf{Status 9 Dec.} $f=100$ done (21.4 minutes, wave
+62902345). The $f=50$ headline is now the certified 4.6-minute median of
+Table~\ref{tab:f50-bounded} (sparse product, bounded, eight ranks per
+node); the 3.4-minute run still needs its record and PAF check and predates
+the \texttt{ALNtoPAF} fix (PR \#29). Tracked in the roadmap.}
 
 \framing{\textbf{Suggested contribution list.}
 (1) A formulation of all-pairs pangenome seeding with adaptive seeds as a
