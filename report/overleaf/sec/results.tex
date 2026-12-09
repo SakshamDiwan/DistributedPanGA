@@ -338,8 +338,8 @@ Section~\ref{sec:disc:small}.}
 \todo[R5]{Revamp of this section, remaining work. The tables are
 restructured (8 December); what is left: fill Tables~\ref{tab:human16}
 and~\ref{tab:human-stages} and Figures~\ref{fig:tradeoff}
-and~\ref{fig:scaling} when the queued runs (Slurm 62894191 and 62893980;
-16 nodes done) pass, with no claim or multiple chosen before then. Suggestions
+and~\ref{fig:scaling} when the queued runs (Slurm 62902345;
+8 and 16 nodes done) pass, with no claim or multiple chosen before then. Suggestions
 for the coauthors' tables, still open: merge Tables~\ref{tab:pipeline}
 and~\ref{tab:previous}; keep one of Table~\ref{tab:f50} (16 ranks per
 node, older build, single runs) and Table~\ref{tab:f50-bounded} (eight
@@ -394,8 +394,8 @@ primates14 & 10 & corrected & 4,578,682 & both kernels, bounded \\
 hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
 % 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125, 62782220, 62814256, 62820729, 62838184
 hsapiens90.chr6 & 100 & distributed & 21,625,819 & both kernels, both storages \\
-% 62882562 (w16s-run, w16n-run), 62882563 (w8s-run, checked post hoc); queued: 62893980, 62894191
-hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 16 nodes; 8 nodes sparse; rest \textcolor{red}{TBD} \\
+% 62882562 (w16s-run, w16n-run), 62893980 (w8s-run, w8n-run), 62882563 (w8s-run, checked post hoc); queued: 62902345
+hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 8 and 16 nodes, both kernels; 32 nodes \textcolor{red}{TBD} \\
 \botrule
 \end{tabular}
 \end{table}
@@ -418,35 +418,30 @@ reference output. The sparse product took 39.9 minutes and the native merge
 the CPU binding (16 ranks of eight cores per node) and every runtime setting
 except the seed kernel. For comparison, the same 256 ranks at eight per node
 on 32 nodes took a median of 34.2 minutes with the sparse product
-(Table~\ref{tab:human-earlier}, build ecc6efd). On 8 nodes the sparse
-product ran 26 epochs in 72.2 minutes with a 215.91\,GiB node peak,
-113.13\,GiB below its 329.04\,GiB model, and reproduced the reference.
-That job stopped making progress after the run finished, before its own
-output check, so the output was checked afterwards with the same commands.
+(Table~\ref{tab:human-earlier}, build ecc6efd). On 8 nodes both kernels
+ran 26 epochs and reproduced the reference: the sparse product took 71.9
+minutes and the native merge 74.2 minutes, with node peaks of 213.15 and
+216.10\,GiB, 115.89 and 112.94\,GiB below the 329.04\,GiB model. A second
+sparse run in a separate allocation took 72.2 minutes.
 
-\todo[R1]{Results partly in (8 December). Done: 16 nodes, both kernels
-(wave 62882562), settings checked from \texttt{configuration},
-\texttt{binary.sha256} and \texttt{placement}; 8 nodes, sparse (wave
-62882563), whose job stalled after the run and was cancelled, so its
-output and counts were checked afterwards. Pending: 8 nodes native, plus a
-sparse repeat in the same allocation (wave 62893980). Decide which 8-node
-sparse run the table shows once the native run exists, so the pair shares
-an allocation. Then 32 nodes, bounded and materialized (wave 62894191).
-Run the same settings check for each and footnote any difference. Then
-report the comparison Saksham asked for (bounded on 16 nodes against
-materialized on 32 nodes, time and node-hours), and only then update the
-abstract and introduction. If a materialized run fails the memory gate,
-say so here.}
+\todo[R1]{Results partly in (8 December). Done: 8 and 16 nodes, both
+kernels (waves 62893980 and 62882562), settings checked from
+\texttt{configuration}, \texttt{binary.sha256} and \texttt{placement}.
+Pending: 32 nodes, bounded and materialized (wave 62902345, build
+f11a445). Its build differs from eaa144c only in running the PAF converter
+in a private directory per rank; add a one-line footnote to the table when
+filling the row. Then report the comparison Saksham asked for (bounded on 16
+nodes against materialized on 32 nodes, time and node-hours), and only then
+update the abstract and introduction. If a materialized run fails the
+memory gate, say so here.}
 
 \begin{table*}[!t]
 \caption{hsapiens90.chr6 at $f=100$ with 16 ranks per node: native and
 sparse seed generation, bounded (4\,GiB per rank) and materialized
 storage. One run per cell, one executable (eaa144c); within a row the two
-kernels share an allocation and settings, except where marked. Wall time in minutes; peak is the
+kernels share an allocation and settings. Wall time in minutes; peak is the
 fullest node's; model is the planned node memory used for
-admission. $^\dagger$From an earlier allocation, not the native run's; that job
-stalled after this run finished; its output was checked against the reference
-afterwards with the job's own commands.}\label{tab:human16}
+admission.}\label{tab:human16}
 \small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{@{}lrrrrrrrrr@{}}
 \toprule
@@ -454,14 +449,14 @@ afterwards with the job's own commands.}\label{tab:human16}
 \cmidrule(lr){7-8}\cmidrule(l){9-10}
 Storage & Nodes & Ranks & Runs & Epochs & Model GiB & Wall (min) & Peak GiB & Wall (min) & Peak GiB \\
 \midrule
-% sparse: wave 62882563 step w8s-run, seconds 4,330.37, verified post hoc ($SCRATCH/pga-verify-62882563-w8s-run);
-% native (and a repeat of sparse in the same allocation): wave 62893980
-bounded & 8 & 128 & 1 & 26 & 329.04 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & 72.2$^\dagger$ & 215.91$^\dagger$ \\
+% wave 62893980 (steps w8s-plan, w8s-run, w8n-plan, w8n-run); seconds 4,449.52 native, 4,316.73 sparse
+% earlier sparse run, wave 62882563 w8s-run: 4,330.37 s, 215.91 GiB, verified post hoc ($SCRATCH/pga-verify-62882563-w8s-run)
+bounded & 8 & 128 & 1 & 26 & 329.04 & 74.2 & 216.10 & 71.9 & 213.15 \\
 % wave 62882562 (steps w16s-plan, w16s-run, w16n-plan, w16n-run); seconds 2,458.73 native, 2,391.02 sparse
 bounded & 16 & 256 & 1 & 14 & 299.08 & 41.0 & 203.99 & 39.9 & 206.28 \\
-% wave 62894191 (replaces 62883070; steps w32-census, w32s-plan, w32s-run, w32n-plan, w32n-run)
+% wave 62902345 (build f11a445; steps w32-census, w32s-plan, w32s-run, w32n-plan, w32n-run)
 bounded & 32 & 512 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-% wave 62894191 (steps w32n-rma, w32s-rma; calibrated gate, gate.json)
+% wave 62902345 (steps w32n-rma, w32s-rma; calibrated gate, gate.json)
 materialized & 32 & 512 & 1 & -- & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 \botrule
 \end{tabular}
@@ -499,7 +494,7 @@ Kernel & sparse & sparse & sparse & native & sparse & native & sparse & native &
 Storage & mat. & 1\,GiB & 4\,GiB & 4\,GiB & 4\,GiB & mat. & mat. & 4\,GiB & 4\,GiB \\
 Nodes $\times$ ranks/node & 32$\times$4 & 16$\times$8 & 16$\times$8 & 16$\times$8 & 32$\times$8 & 32$\times$16 & 32$\times$16 & 32$\times$16 & 32$\times$16 \\
 \midrule
-% 62692860, 62694424, 62723776, 62782220, 62820729 (median of 62814256/62820729/62838184; epoch_stages.py); then wave 62894191
+% 62692860, 62694424, 62723776, 62782220, 62820729 (median of 62814256/62820729/62838184; epoch_stages.py); then wave 62902345
 Global planning & -- & 236.44 & 254.94 & 234.96 & 122.77 & -- & -- & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 Seed counting & 44.87 & 46.52 & 46.07 & 161.49 & 23.49 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
 Fill & 366.47 & 357.25 & 363.24 & 340.89 & 170.10 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
