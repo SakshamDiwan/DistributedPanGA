@@ -1,0 +1,83 @@
+\section{Introduction}\label{sec:introduction}
+
+Aligning all haplotypes of a pangenome against each other can be done in
+one pass: FastGA~\cite{fastga} puts every haplotype's sampled $k$-mers into
+one sorted table, where matching $k$-mers sit next to each other, so a
+single scan finds matches between every pair of
+haplotypes~\cite{garrison}. FastGA runs on one machine, so its running time
+is bounded by that machine's cores and the inputs it can handle by that
+machine's memory. Raising the frequency cutoff $f$ makes both grow quickly:
+on 90 human chromosome-6 haplotypes, FastGA takes about 25 minutes at $f=10$,
+4 hours 7 minutes at $f=50$, and at $f=100$ it runs out of memory on a
+512\,GiB node, because the input then produces 10.6\,TiB of seeds.
+
+\framing{\textbf{Opening.} Start from the problem, not from FastGA: all-pairs
+alignment of $H$ haplotypes, the first step of building a pangenome. Then
+the observation: one sorted $k$-mer table finds the seeds of every pair
+because it computes a sparse matrix product, with FastGA as the sequential
+algorithm that does so. Keep the three numbers in this paragraph (22
+minutes, 4 hours 7 minutes, out of memory); they are the motivation. Say
+why: the product has $894\times10^9$ nonzero contributions at $f=100$, and
+its size is bounded by $(f-1)$ times the number of sampled $k$-mers, so it
+grows with $f\cdot H\cdot L$ and becomes quadratic in $H$ once $f$ tracks
+the number of haplotypes.}
+
+We distribute this table, and the steps that use it, across nodes so the
+work can use more than one machine. The result is only useful if it is
+exactly FastGA's, so we require identical output.
+
+\framing{\textbf{Replace ``we distribute this table'' with the regime
+argument.} Sparse matrix products for sequence overlap are well studied
+(BELLA, diBELLA~2D, ELBA, PASTIS). State in one paragraph what is different
+here: (i) few rows and a small, nearly dense $C$ (1,422 contigs give at most
+about 4 million entries with both strands), so an average nonzero carries
+more than $2\times10^5$ seeds at $f=100$, where a read-overlap nonzero
+carries one or two; (ii) columns are nested, because adaptive seeds match
+variable-length prefixes, so the product is $LR^{\mathsf T}$ with $L\neq R$
+rather than $AA^{\mathsf T}$; (iii) the apply step, not the multiply,
+dominates the run time and its cost per nonzero varies by orders of
+magnitude; (iv) the result must be identical to a sequential reference.
+These four points are the reason a new system is needed and they organize
+the contributions.}
+
+
+This paper presents \sys{}, an MPI version of FastGA's
+self-alignment, and evaluates it on four pangenomes. On the yeast and
+primate pangenomes its output is byte-identical to that of FastGA with one
+FastGA bug fixed; on the human pangenome it is identical across rank
+counts, seed generators and storage modes
+(Section~\ref{sec:results:correct}). Work is handed out
+through a dynamic queue using a cost estimate per task, and very large
+tasks are split across ranks, so the slowest rank's aligning time is at
+most 1.05 times the average. On 90 human chromosome-6 haplotypes
+(15.5\,Gbp) at $f=100$, which FastGA cannot run on one node, \sys{}
+finishes in 19.4 minutes on 32 nodes with 16 ranks each (sparse seed
+product, all seeds in memory). With bounded epochs it takes 21.2 minutes
+with 63\% less memory on the fullest node, runs the same input on 8 nodes
+in 72 minutes, and keeps 85\% strong-scaling efficiency from 8 to 32 nodes
+(Table~\ref{tab:human16}).\todo[R1]{Uncertified 512-rank runtimes. The 21-minute $f=100$
+figure is to be replaced by the native materialized 32-node, 16-rank run of
+Table~\ref{tab:human16} once it passes; the
+3.4-minute $f=50$ figure still needs its job record and PAF check
+(Section~\ref{sec:results:human}).
+\par\smallskip\textbf{Update.} $f=100$ done (19.4 minutes, sparse product). $f=50$ is no longer in the
+headline; it stays in Section~\ref{sec:results:human}, and a 512-rank
+check of it is queued.}
+
+\framing{\textbf{Suggested contribution list.}
+(1) A formulation of all-pairs pangenome seeding with adaptive seeds as a
+sparse matrix product $C=LR^{\mathsf T}$ over a seed semiring, with the
+frequency cutoff as a column filter and alignment as an apply over nonzeros.
+(2) A prefix-respecting column partition under which the multiply needs no
+communication, including the cutoff test (a lemma, with the measured balance
+it gives: 1.07 times the average records at 512 ranks).
+(3) A symbolic pass that sizes the output and yields a per-nonzero cost
+estimate, and deferred accumulation: partial products are read with
+one-sided MPI by whichever rank consumes a nonzero.
+(4) Exact blocking of heavy nonzeros along the diagonal, which together with
+a dynamic queue balances the apply to within 1.05 of the average.
+(5) An evaluation up to 512 ranks, including a product of $894\times10^9$
+seeds that the sequential reference cannot hold, with output identical to
+the reference wherever a reference exists.
+Byte-identical output stays as the correctness criterion but is no longer
+the headline.}

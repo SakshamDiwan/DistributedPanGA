@@ -1,0 +1,40 @@
+\subsection{Distributed alignment}\label{sec:alg:alignment}
+Each rank aligns the contig pairs it owns with FastGA's code. Every rank
+computes the same pair-to-rank map from contig lengths alone, so no
+communication is needed. The map covers all $N(N+1)/2$ pairs of the $N$
+contigs, including each contig with itself, and gives pairs in decreasing
+order of length product to the rank with the smallest total so far; ties
+are broken by contig index. Both orientations of a pair map to the same
+rank. The map balances length products, not alignment cost.
+
+\novel[N3]{Pair ownership computed without communication lets FastGA's
+aligner run unchanged. A contribution only together with a balancer that
+respects this constraint (N6).}
+
+
+Seeds are split into two sets: same strand and opposite strands. Each rank
+groups its seeds by contig pair, sorts them by diagonal, and
+aligns each pair and strand set with FastGA's routine, which chains seeds,
+extends chains into local alignments and removes redundant ones. Each rank
+writes its own \texttt{.1aln} file and converts it to PAF with
+\texttt{ALNtoPAF}; the output is the union of these files.
+
+A pair's alignments depend only on its seeds and its two contigs, and all
+its seeds reach one rank, so by design each rank produces FastGA's alignments
+for its pairs; one human run is missing one alignment
+(Section~\ref{sec:results:human}).
+
+\todo[R1]{``By design each rank produces FastGA's alignments'' is contradicted
+by the 64-rank human run. Either prove it and find the bug, or weaken the
+claim.
+\par\smallskip\textbf{Update.} Done: the missing alignment was a
+FastGA bug (the self-straddle fix, Section~\ref{sec:methods:overview}).
+This file is not compiled; its content is in \texttt{sec/algorithm.tex}.}
+
+\todo[R4]{The length-product map is the weak point: on primates14.chr6 the
+slowest rank takes 1,170--1,394\,s while the most expensive pair costs
+773\,s (Section~\ref{sec:results:scaling}), so the map loses up to
+1.6$\times$ on top of the unsplittable-pair bound.
+\par\smallskip\textbf{Update.} Superseded: the map was replaced by
+the cost estimate, dynamic queue and split tasks
+(Section~\ref{sec:results:balance}).}

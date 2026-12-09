@@ -1,0 +1,20 @@
+\section{Prior work}\label{sec:prior}
+
+\paragraph{FastGA\@.} FastGA~\cite{fastga} aligns genomes on one machine
+(Section~\ref{sec:methods:fastga}). \sys{} reuses its alignment code and,
+as one of two seed generators, its seed merge, with one FastGA bug fixed
+(Section~\ref{sec:methods:overview}).
+
+\paragraph{Pangenome self-alignment.} Unpublished prior work~\cite{garrison} showed that
+running FastGA once on all haplotypes together is about 17$\times$ faster
+than aligning every pair separately on yeast, because one scan of one
+sorted table finds matches between all pairs (Section~\ref{sec:methods:fastga}).
+We therefore keep FastGA's single sorted table,
+spread across nodes, rather than run each pair of haplotypes separately.
+
+\todo[R6]{Expand to a full related-work section. Missing: distributed
+many-to-many alignment and its load balancing (diBELLA~2D, ELBA, PASTIS,
+merAligner/MetaHipMer); distributed sort-based $k$-mer processing (HySortK,
+DAKC); the standard pangenome aligners (wfmash/PGGB, minimap2); MPI-4
+large-count routines and BigMPI. Write self-references in the third
+person.}

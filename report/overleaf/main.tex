@@ -1,0 +1,305 @@
+%% SC27 Technical Papers submission: ACM proceedings template (sigconf),
+%% 10 two-column US letter pages excluding the bibliography.
+%%
+%% Submission build (double-anonymous): keep the `anonymous' option. It hides
+%% the author block and the acks environment. Remove `anonymous' and `review'
+%% for the camera-ready version, and swap the anonymous entries in ref.bib
+%% back (see the comment there).
+\documentclass[sigconf,review,anonymous]{acmart}
+
+%% No rights block or ACM reference format on a submission.
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\acmConference[SC '27]{The International Conference for High Performance
+Computing, Networking, Storage, and Analysis}{November 14--19, 2027}{Denver, CO, USA}
+\acmYear{2027}
+\acmDOI{}
+\acmISBN{}
+
+%%%% Packages (acmart already loads amsmath, amsthm, graphicx, xcolor, booktabs)
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+%% The tables were written for the Springer class.
+\newcommand{\botrule}{\bottomrule}
+%% System name; the repository is still called DistributedPanGA.
+\newcommand{\sys}{\textsc{Giglio}}
+
+\newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
+
+%% Review comments. Set \commentsfalse to hide all of them and the roadmap.
+%%   \todo[R3]{text}   \giulia[R3]{text}   \yifan[R3]{text}
+%% The optional tag is the roadmap step (roadmap.tex) the comment belongs to.
+\newif\ifcomments \commentstrue
+%% Roadmap and novelty map at the front (roadmap.tex). Set \roadmapfalse to drop it.
+\newif\ifroadmap \roadmaptrue
+\usepackage[most]{tcolorbox}
+\definecolor{todoc}{RGB}{190,40,40}
+\definecolor{giuliac}{RGB}{35,80,180}
+\definecolor{yifanc}{RGB}{0,125,115}
+\definecolor{novelc}{RGB}{30,125,50}
+\newtcolorbox{commentbox}[1]{enhanced, breakable, colback=#1!5,
+  colframe=#1, boxrule=0pt, leftrule=2.5pt, arc=0pt, outer arc=0pt,
+  left=5pt, right=4pt, top=2pt, bottom=2pt, before skip=5pt, after skip=5pt,
+  fontupper=\footnotesize\sffamily, parbox=false}
+\newcommand{\roadtag}[2]{\hyperref[road:#2]{\fcolorbox{#1}{white}{%
+  \rule{0pt}{1.1ex}\scriptsize\bfseries\color{#1}#2}}}
+\NewDocumentCommand{\reviewnote}{m m O{} +m}{\ifcomments
+  \begin{commentbox}{#1}
+  {\bfseries\color{#1}#2}%
+  \if\relax\detokenize{#3}\relax\else\ \roadtag{#1}{#3}\fi
+  \quad #4\end{commentbox}\fi}
+\newcommand{\todo}{\reviewnote{todoc}{TODO}}
+\newcommand{\giulia}{\reviewnote{giuliac}{Giulia}}
+\newcommand{\yifan}{\reviewnote{yifanc}{Yifan}}
+%% \framing{text}: orange suggestions for reframing the paper as
+%% ``\textsc{Giglio}: All-Pairs Pangenome Alignment as a Sparse Matrix Product''.
+\definecolor{framec}{RGB}{215,105,0}
+\newcommand{\framing}{\reviewnote{framec}{FRAMING}}
+%% \novel[N1]{text}: marks an idea of novelty; the tag links to the novelty map.
+\newcommand{\noveltag}[1]{\hyperref[nov:#1]{\fcolorbox{novelc}{white}{%
+  \rule{0pt}{1.1ex}\scriptsize\bfseries\color{novelc}#1}}}
+\NewDocumentCommand{\novel}{O{} +m}{\ifcomments
+  \begin{commentbox}{novelc}{\bfseries\color{novelc}NOVELTY}%
+  \if\relax\detokenize{#1}\relax\else\ \noveltag{#1}\fi
+  \quad #2\end{commentbox}\fi}
+
+\begin{document}
+
+\title[\textsc{Giglio}]{\textsc{Giglio}: Scalable All-Pairs Pangenome Alignment as a Sparse Matrix Product}
+
+%% Hidden by the `anonymous' class option in the submission build.
+\author{Saksham Diwan}
+\email{sd966@cornell.edu}
+\affiliation{%
+  \institution{Cornell University}
+  \department{Department of Computer Science}
+  \city{Ithaca}
+  \state{New York}
+  \country{USA}}
+
+\author{Harshaan Chugh}
+\email{hsc53@cornell.edu}
+\affiliation{%
+  \institution{Cornell University}
+  \department{Department of Computer Science}
+  \city{Ithaca}
+  \state{New York}
+  \country{USA}}
+
+%% TODO: confirm Yifan Li's affiliation and email (placeholder below).
+\author{Yifan Li}
+\affiliation{%
+  \institution{Affiliation to be confirmed}
+  \country{}}
+
+\author{Shuo Cao}
+\affiliation{%
+  \institution{University of Tennessee Health Science Center}
+  \department{Department of Genetics, Genomics and Informatics}
+  \city{Memphis}
+  \state{Tennessee}
+  \country{USA}}
+
+\author{Erik Garrison}
+\email{egarris5@uthsc.edu}
+\affiliation{%
+  \institution{University of Tennessee Health Science Center}
+  \department{Department of Genetics, Genomics and Informatics}
+  \city{Memphis}
+  \state{Tennessee}
+  \country{USA}}
+
+\author{Giulia Guidi}
+\email{gg434@cornell.edu}
+\affiliation{%
+  \institution{Cornell University}
+  \department{Department of Computer Science}
+  \city{Ithaca}
+  \state{New York}
+  \country{USA}}
+\affiliation{%
+  \institution{Lawrence Berkeley National Laboratory}
+  \department{Applied Mathematics and Computational Research Division}
+  \city{Berkeley}
+  \state{California}
+  \country{USA}}
+
+\renewcommand{\shortauthors}{Diwan et al.}
+
+\begin{abstract}
+Aligning all haplotypes of a pangenome against each other with
+FastGA takes one scan of a single sorted $k$-mer table~\cite{fastga,garrison},
+but FastGA runs on one node, so its running time is bounded by that node's
+cores, and the inputs it can handle by that node's memory. \sys{} spreads FastGA's index, seed generation
+and alignment across MPI ranks and keeps FastGA's alignment code.
+Alignment work is estimated per task from how its seeds spread along the
+diagonal, handed out through a dynamic queue, and very large tasks are
+split across ranks without changing a single alignment. On yeast and
+primate pangenomes the output is byte-identical to that of FastGA with one
+bug fixed; on 90 human haplotypes it is byte-identical across 64 to 512
+ranks, both seed generators and both storage modes. The slowest rank's aligning time is at most 1.05
+times the average. On 90 human chromosome-6 haplotypes with frequency
+cutoff $f=100$, where FastGA runs out of memory on one node, \sys{}
+finishes in 19.4 minutes on 32 nodes (512 ranks) with a sparse seed
+product and all seeds in memory. Generating seeds in bounded epochs
+instead takes 21.2 minutes with 63\% less memory on the fullest node, runs
+the same input on 8 nodes, and scales from 8 to 32 nodes at 85\%
+strong-scaling efficiency.
+\end{abstract}
+
+%% TODO: confirm the CCS concepts and keywords.
+\ccsdesc[500]{Computing methodologies~Massively parallel algorithms}
+\ccsdesc[500]{Applied computing~Bioinformatics}
+\ccsdesc[300]{Computing methodologies~Distributed algorithms}
+
+\keywords{pangenome, genome alignment, distributed memory, MPI, load balancing}
+
+\maketitle
+
+\todo[R1]{Coauthor review of the abstract's claims. (1) ``Reproduces
+FastGA's output exactly'' and ``every run, from 8 to 512 ranks, produces
+the same alignments as FastGA'': there is no FastGA reference at human
+$f=100$, where correctness rests on agreement across both kernels and both
+storage modes (Table~\ref{tab:seed-correct}), and primates use the
+corrected rather than pristine FastGA. (2) The 21-minute $f=100$ figure is
+to be replaced by the native materialized 32-node, 16-rank run of
+Table~\ref{tab:human16} once it passes;
+the 3.4-minute $f=50$ figure is still uncertified. (3) Consider adding the
+bounded result once Table~\ref{tab:human16} is filled.
+\par\smallskip\textbf{Update.} (1) The abstract claims FastGA's output on yeast and
+primates, and agreement across rank counts, kernels and storage modes on
+human. (2) The headline is now $f=100$ only (19.4 minutes, sparse product). (3) Done.
+Coauthors: confirm the wording.}
+
+\ifroadmap\input{roadmap}\fi
+
+
+\framing{\textbf{Title and name.} The title is now \emph{\textsc{Giglio}: Scalable
+All-Pairs Pangenome Alignment as a Sparse Matrix Product}, with short title
+\emph{\textsc{Giglio}}. Still to do in the body: replace every ``DistributedPanGA''
+with \textsc{Giglio} (define \texttt{\textbackslash sys} once), use ``all-pairs
+alignment'' in place of ``self-alignment'', and add ``sparse matrix
+multiplication'' and ``SpGEMM'' to the keywords.
+
+\textbf{To keep ``Scalable'' safe.} It is defensible with the current data
+(8 to 512 ranks, balance within 1.05, a product of $894\times10^9$ seeds).
+Two things would hold it against a strict reviewer: a strong-scaling curve
+that starts at one node, since Table~\ref{tab:f50} starts at four and
+efficiency is 64\% at 512 ranks, and use of more than 16 of the 128 cores
+per node. Without them, expect ``scalable to what?''.}
+
+\framing{\textbf{The one-sentence thesis.} The paper stops being ``an MPI
+version of FastGA'' and becomes: \emph{all-pairs seeding of a pangenome is a
+sparse matrix product $C = L R^{\mathsf T}$ over a seed semiring, alignment
+is a function applied to the nonzeros of $C$, and this product lives in a
+regime (few rows, very heavy nonzeros, nested columns, exact output) that
+existing distributed sparse-matrix software was not built for.} FastGA
+becomes the sequential reference for that product, not the thing being
+ported. Every section should be readable with that sentence in mind.}
+
+\todo[R6]{Coauthor review: this framing, the contribution list and
+``Limits of the matrix view'' describe a contig-level product
+$C=LR^{\mathsf T}$ over a seed semiring (rows are contigs). The implemented
+sparse kernel (Section~\ref{sec:impl:spgemm}) is an occurrence-level product
+in ordinary arithmetic (rows are sampled $k$-mer occurrences), where no
+custom semiring is needed. Decide which level the paper's thesis uses and
+make the two consistent.}
+
+\framing{\textbf{Dictionary: what the pipeline already does, in matrix
+terms.} Use the right-hand column as the paper's vocabulary.\par\smallskip
+\noindent\begin{tabular}{@{}p{0.33\linewidth}p{0.55\linewidth}@{}}
+\toprule
+Draft today & Matrix view \\
+\midrule
+$k$-mer extraction & nonzeros (triples) of $L$ and $R$: row = contig, column = $k$-mer prefix, value = offset and strand \\
+Distributed sort, LCP & sort triples by column; 1D column partition; LCP builds the column hierarchy \\
+Never split a 12-base prefix & column partition under which $C=\bigoplus_p L_pR_p^{\mathsf T}$, each term local \\
+Cutoff $f$ & drop columns with $f$ or more nonzeros \\
+Merge, counting pass & symbolic phase: nonzeros per entry of $C$ \\
+Merge, fill pass & numeric phase into preallocated output \\
+Seeds stay on their rank, read with \texttt{MPI\_Get} & partial products $L_pR_p^{\mathsf T}$ are never merged; accumulation is deferred to the consumer \\
+10.6\,TB of seeds & the expanded intermediate of an outer-product multiply \\
+Task (contig pair, strand) & one nonzero of $C$ \\
+Cost estimate per band & a statistic of a nonzero's value, from the symbolic phase \\
+Dynamic queue & scheduling the apply over nonzeros \\
+Splitting along the diagonal & blocking one heavy nonzero, with a halo \\
+Waves (future work) & batched multiply over row blocks of $C$ \\
+\bottomrule
+\end{tabular}}
+
+\framing{\textbf{Suggested abstract.} \emph{Aligning every pair of
+haplotypes in a pangenome starts from seeds: exact matches shared by two
+sequences. This paper shows that the seeds of all pairs are the nonzeros of
+one sparse matrix product, $C = LR^{\mathsf T}$, whose rows are contigs and
+whose columns are the prefixes of a sorted $k$-mer table, and that alignment
+is a function applied to each nonzero of $C$. The product is unlike those in
+read overlap or protein search: $C$ has few entries, each carrying up to
+millions of seeds; its columns are nested; and the output must equal that of
+the sequential aligner FastGA exactly. \textsc{Giglio} is a distributed-memory
+implementation for this regime. A column partition that respects prefixes
+makes the multiply communication-free; a symbolic pass sizes the output and
+estimates the cost of every nonzero; partial products stay on the ranks that
+form them and are read with one-sided MPI; and heavy nonzeros are blocked
+along the diagonal so that work is balanced to within 1.05 of the average
+from 8 to 512 ranks, with alignments identical to FastGA's. On 90 human
+chromosome-6 haplotypes, \textsc{Giglio} finishes in 3.4 minutes on 32 nodes at
+frequency cutoff $f=50$, against 4 hours 7 minutes for FastGA on one node,
+and in 21 minutes at $f=100$, where the product has $894\times10^9$ seeds
+and FastGA runs out of memory.} Keep ``(with one FastGA bug fixed)'' in the
+body, not the abstract.}
+
+\framing{\textbf{What the title obliges the paper to contain.} (1) A precise
+definition of $L$, $R$, the semiring and the apply step, with a short
+argument that FastGA's output equals it (Section~\ref{sec:methods}). (2) At
+least one result derived from the matrix view, stated as a lemma
+(Section~\ref{sec:alg:mpi}). (3) One prediction checked by measurement: seed
+volume from the column-degree histogram (Section~\ref{sec:results}). (4) A
+plain statement that no general-purpose sparse library is used, and why
+(Section~\ref{sec:prior} or the discussion). Without these four the algebra
+is decoration and the current title is the safer one.}
+
+\input{sec/introduction}
+\input{sec/prior}
+\input{sec/methods}
+\input{sec/algorithm}
+\input{sec/implementation}
+\input{sec/results}
+\input{sec/discussion}
+
+%% SC27 asks for AI use to be disclosed in the acknowledgments, without
+%% author or funding information at submission. This is a plain section, not
+%% the acks environment, so that it stays visible in the anonymous build.
+%% Funding and personal acknowledgments go in \begin{acks}...\end{acks} for
+%% the camera-ready version.
+\section*{Acknowledgments}
+
+We used Claude to edit the wording of this paper, so that our
+ideas come across clearly, and to help produce the figures. The experiments
+and analyses are our own.
+
+\todo[R6]{SC27 AI policy: cite the AI system and version used.}
+
+\todo[R7]{Add an archived release with a license and DOI, and list compiler,
+flags, Cray MPICH version, FastGA commit and job scripts. All of this is
+needed for the mandatory AD appendix.}
+
+%% Not allowed in a double-anonymous submission (names authors):
+%% Work split. Saksham Diwan and Harshaan Chugh developed the software, ran
+%% the experiments and wrote the manuscript. Saksham Diwan led the in-memory
+%% seed exchange, the distributed alignment and the yeast and primate
+%% evaluation; Harshaan Chugh led the extraction I/O, the large-count
+%% exchanges and the human evaluation.
+
+\todo[R6]{References: add DOIs. Five references is far too few for SC; see the
+list in Section~\ref{sec:prior}. The repository and the unpublished workflow
+document are cited anonymously for the submission.}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{ref}
+
+\end{document}

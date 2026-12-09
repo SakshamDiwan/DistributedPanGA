@@ -1,0 +1,40 @@
+\section{Introduction}\label{sec:introduction}
+
+Aligning all haplotypes of a pangenome against each other can be done in
+one pass: FastGA~\cite{fastga} puts every haplotype's sampled $k$-mers into
+one sorted table, where matching $k$-mers sit next to each other, so a
+single scan finds matches between every pair of
+haplotypes~\cite{garrison}. FastGA runs on one machine, so its running time
+is bounded by that machine's cores, and alignment, which dominates the run,
+grows faster than the input as haplotypes are added.
+
+\todo{Motivation is not supported by our own data. (1) FastGA finishes the
+largest input in 1,480\,s on one node (Table~\ref{tab:fastga}). (2) FastGA
+peaks at 15.1\,GB while we use 675--747\,GB (Section~\ref{sec:disc:human}).
+(3) ``Alignment grows faster than the input'': the 90-haplotype input needs
+about half the alignment work of the 14-primate one
+(Section~\ref{sec:results:scaling}). We need an input where single-node
+FastGA fails or takes hours: whole-genome haplotypes, or a cutoff $f$ that
+grows with the number of haplotypes.}
+
+
+We distribute this table, and the steps that use it, across nodes so the
+work can use more than one machine. The result is only useful if it is exactly FastGA's,
+so we require byte-identical output.
+
+This paper presents DistributedPanGA, an MPI version of FastGA's
+self-alignment, and evaluates it on four pangenomes. Its output matches
+FastGA's on every yeast and primate run, and with the same number of cores
+it runs up to 1.9$\times$ faster. On 90 human chromosome-6 haplotypes
+(15.5\,Gbp), 32 ranks on four nodes reproduce FastGA's output exactly and
+are 5.1$\times$ faster than FastGA's fastest measured one-node run; 64 ranks
+are 8.2$\times$ faster but miss one of 1,375,248 alignments.
+
+\todo{Add a contribution list: (i) communication-free seed generation from
+whole-bucket partitioning, (ii) byte-identical output as the correctness
+criterion, (iii) characterization of alignment imbalance, (iv) a load
+balancer that fixes it (not done yet).}
+
+\todo{Scale: the largest run is 64 ranks on 4 nodes, and the code cannot use
+more than 127 ranks (Section~\ref{sec:disc:future}). SC reviewers will
+expect tens of nodes.}
