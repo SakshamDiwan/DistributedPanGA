@@ -147,9 +147,13 @@ start from the same GDB.
 
 \subsection{Correctness}\label{sec:results:correct}
 
-Every \sys{} run produces the same alignments as the fixed FastGA:
-yeast7, primates4.chr6, primates14.chr6 and hsapiens90.chr6 at $f=10$ and
-hsapiens90.chr6 at $f=50$, from 8 to 512 ranks, compared as sorted PAF.
+On yeast7, scerevisiae8, primates4.chr6 and primates14.chr6, every \sys{}
+run produces the same alignments as the fixed FastGA, compared as sorted
+PAF, from 1 to 32 ranks. On hsapiens90.chr6 we compare runs with each
+other. At $f=50$ the output has the same 7,652,088 alignments as FastGA's
+and is byte-identical on 64, 128 and 256 ranks; we have no recorded byte
+comparison with FastGA's own output.
+% Sources: correctness.tsv (FastGA references; human f50 cross-placement 62733096, 62739306) and docs/agent/state.md (N=1-32).
 At $f=100$ there is no FastGA reference for hsapiens90.chr6; there the
 output agrees across all four combinations of seed generator and storage mode
 (Section~\ref{sec:results:seeds}, Table~\ref{tab:seed-correct}). It is also
@@ -162,7 +166,14 @@ same output.
 \todo[R1]{Correctness at $f=50$ on 512 ranks: the certified $f=50$ runs
 reach 256 ranks (Table~\ref{tab:seed-correct}). Find the PAF check of a
 512-rank $f=50$ run (for example the runs of Table~\ref{tab:f50}) or scope
-the claim above to 256 ranks.}
+the claim above to 256 ranks.
+\par\smallskip\textbf{Status 9 Dec.} Scoped. The inventory records FastGA
+comparisons up to 32 ranks (yeast and primates) and, on hsapiens90.chr6,
+only comparisons between runs (64--256 ranks at $f=50$, 128--512 at
+$f=100$). No byte comparison with FastGA at $f=10$ or $f=50$ on human, nor
+a check of the 512-rank $f=10$ run (job 62268363), was found. If those
+records exist, restore the broader claim in the abstract, introduction
+and here.}
 
 \framing{The matrix view offers a check for $f=100$ that needs no
 reference: the product is a multiset, so its seed count per nonzero must be

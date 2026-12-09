@@ -88,8 +88,9 @@ touch files; alignment files (\texttt{.las}, \texttt{.1aln}) go to scratch.
 The cost is memory. On hsapiens90.chr6 at $f=100$ on 32 nodes with 16
 ranks per node, the fullest node peaked at 463.49\,GiB with the native
 merge and 467.68\,GiB with the sparse product, of the 476.37\,GiB Slurm
-allocates to a job on one node (Table~\ref{tab:human16}). Of that peak,
-about 75\% is stored seeds (13 bytes each, 10.6\,TiB over all nodes), 11\%
+allocates to a job on one node (Table~\ref{tab:human16}). In an earlier
+run of the same configuration, which peaked at about 466\,GiB, about 75\%
+of the peak was stored seeds (13 bytes each, 10.6\,TiB over all nodes), 11\%
 the alignment buffers of the 16 ranks, 7\% the operating system and MPI,
 and 6\% the shared sequence and its reverse complement. Bounded epochs
 (Section~\ref{sec:impl:epochs}) remove this floor: the same input then runs
@@ -98,7 +99,9 @@ on 8 nodes at 16 ranks per node with a node peak of 216\,GiB
 
 \todo[R3]{The 75/11/7/6\% breakdown was measured on the earlier,
 uncertified 512-rank run (about 466\,GiB). Re-derive it from the certified
-run (wave 62902345, step \texttt{w32n-rma}) or state its source.}
+run (wave 62902345, step \texttt{w32n-rma}) or state its source.
+\par\smallskip\textbf{Status 9 Dec.} Source now stated in the text (the
+earlier run); re-derivation from the certified run is still open.}
 
 \framing{Give the same breakdown in matrix terms: bytes per nonzero
 contribution (13), nonzeros of $L$ and $R$ (the index), and the expanded
