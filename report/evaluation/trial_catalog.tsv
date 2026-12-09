@@ -141,3 +141,6 @@ job_id	run	role	dataset	frequency	algorithm	storage	nodes	ranks	ranks_per_node	b
 62902345	w32n-run	measured	human_chr6	100	fastga	bounded	32	512	16	4294967296	1	grid16	yes	$SCRATCH/pga-eval-62902345-w32n-run	$SCRATCH/pga-eval-62902345-w32n-run/PASS	cross-kernel DistributedPanGA 62692860
 62902345	w32n-rma	measured	human_chr6	100	fastga	rma	32	512	16	NA	1	grid16	yes	$SCRATCH/pga-eval-62902345-w32n-rma	$SCRATCH/pga-eval-62902345-w32n-rma/PASS	cross-kernel DistributedPanGA 62692860
 62902345	w32s-rma	measured	human_chr6	100	spgemm	rma	32	512	16	NA	1	grid16	yes	$SCRATCH/pga-eval-62902345-w32s-rma	$SCRATCH/pga-eval-62902345-w32s-rma/PASS	cross-kernel DistributedPanGA 62692860
+62921239	plan	plan	human_chr6	50	spgemm	bounded	32	512	16	4294967296	1	preflight	yes	$SCRATCH/pga-eval-62921239-plan	$SCRATCH/pga-eval-62921239-plan/PLAN-PASS	placement-matched census
+62921239	sp-bnd	measured	human_chr6	50	spgemm	bounded	32	512	16	4294967296	1	f50_512	yes	$SCRATCH/pga-eval-62921239-sp-bnd	$SCRATCH/pga-eval-62921239-sp-bnd/PASS	cross-placement exact f50 62733096
+62921239	nat-mat	measured	human_chr6	50	fastga	rma	32	512	16	NA	1	f50_512	yes	$SCRATCH/pga-eval-62921239-nat-mat	$SCRATCH/pga-eval-62921239-nat-mat/PASS	cross-placement exact f50 62733096

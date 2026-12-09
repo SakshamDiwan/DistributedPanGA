@@ -147,7 +147,8 @@ from 1 to 32 ranks. Pristine FastGA 178afcb also matches it on small6 and
 yeast7; on primates4 and primates14 it differs from the fixed FastGA by
 218/602 and 528/1,654 rows (pristine-only/fixed-only). On hsapiens90.chr6
 we compare runs with each other. At $f=50$ the output is byte-identical on
-64, 128 and 256 ranks and has as many alignments as FastGA's (7,652,088);
+64, 128, 256 and 512 ranks, on 512 ranks with both seed generators and both
+storage modes, and has as many alignments as FastGA's (7,652,088);
 equal counts do not establish identical output, and we have no byte
 comparison with FastGA's own output.
 % Sources: correctness.tsv (FastGA references; human f50 cross-placement 62733096, 62739306) and docs/agent/state.md (N=1-32).
@@ -166,7 +167,9 @@ reach 256 ranks (Table~\ref{tab:seed-correct}). Find the PAF check of a
 the claim above to 256 ranks.
 \par\smallskip\textbf{Update.} Scoped to what is recorded: FastGA comparisons up to 32
 ranks on yeast and primates, and on human only comparisons between runs.
-If a human comparison with FastGA exists, restore the broader claim.}
+If a human comparison with FastGA exists, restore the broader claim.
+\par\smallskip\textbf{Update.} $f=50$ on 512 ranks now checked: both runs
+match the 256-rank output.}
 
 \framing{The matrix view offers a check for $f=100$ that needs no
 reference: the product is a multiset, so its seed count per nonzero must be
@@ -206,7 +209,8 @@ primates4 & 10 & corrected & 1,547,869 & both kernels, both storages \\
 % 62617336, 62711683
 primates14 & 10 & corrected & 4,578,682 & both kernels, bounded \\
 % 62739306, 62740797, 62740799, 62733096, 62766547, 62773952, 62733124, 62775548, 62776425
-hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
+% 62921239 (sp-bnd, nat-mat; 32x16, build f11a445)
+hsapiens90.chr6 & 50 & distributed & 7,652,088 & 64--512 ranks, both kernels \\
 % 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125, 62782220, 62814256, 62820729, 62838184
 hsapiens90.chr6 & 100 & distributed & 21,625,819 & both kernels, both storages \\
 % 62882562 (w16s-run, w16n-run), 62893980 (w8s-run, w8n-run), 62882563 (w8s-run, repeat), 62902345 (w32s-run, w32n-run, w32n-rma, w32s-rma)
@@ -428,8 +432,8 @@ alignments. Table~\ref{tab:f50} gives \sys{}'s strong scaling from 4 to 32
 nodes with materialized seeds; at 64 ranks the previous version took
 1,189.0\,s in the alignment stage and the current one 987.5\,s, on the same
 nodes.
-% Uncertified, no recorded PAF check (R1 boxes): a later build brought 512 ranks to 181.3 s in the
-% alignment stage and 203.5 s in total, 73x less than FastGA's one-node run.
+% Superseded: an earlier, unchecked build brought 512 ranks to 181.3 s in the alignment stage and
+% 203.5 s in total; the verified 512-rank runs below take 173.16 and 177.29 s.
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6 at $f=50$, alignment stage in seconds, 16 ranks per
@@ -473,6 +477,17 @@ in wall time, and all nine gave the same output. FastGA's one-node run
 took 4.11 node-hours; \sys{} was 15.5$\times$ faster on 8 nodes at 2.12
 pipeline node-hours, and 53$\times$ faster on 32 nodes at 2.48.
 % Per-node planned payload 9.45/4.99/2.81 GiB; model above median peak by 72.93/82.35/87.62 GiB; ranges 503.87-508.96 s (16), 278.66-279.06 s (32).
+
+\paragraph{$f=50$ on 512 ranks.} On 32 nodes at 16 ranks per node, one run
+each, the sparse product with 4\,GiB epochs (two epochs) took 177.29\,s
+(2.95 minutes) at a node peak of 73.72\,GiB, and the native merge with
+materialized seeds 173.16\,s at 78.01\,GiB; both gave the same output as
+the runs on 64 to 256 ranks. That is 84 and 86 times faster than FastGA's
+one-node run, at 1.58 and 1.54 pipeline node-hours, and 36\% less time than
+the same 32 nodes at eight ranks per node (278.95\,s). At this cutoff the
+seed volume is small, so neither the kernel nor the storage mode changes
+the time much.
+% Job 62921239, build f11a445: steps plan (census + epoch plan), sp-bnd, nat-mat; sorted PAF sha256 756ae362... both.
 
 \begin{table}[!htb]
 \caption{hsapiens90.chr6 at $f=50$, sparse product, 4\,GiB epochs, eight
