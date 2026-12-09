@@ -395,7 +395,7 @@ hsapiens90.chr6 & 50 & distributed & 7,652,088 & 8, 16 and 32 nodes \\
 % 62692861, 62692860, 62694424, 62723776, 62733092-95, 62733125, 62782220, 62814256, 62820729, 62838184
 hsapiens90.chr6 & 100 & distributed & 21,625,819 & both kernels, both storages \\
 % 62882562 (w16s-run, w16n-run), 62893980 (w8s-run, w8n-run), 62882563 (w8s-run, checked post hoc); queued: 62902345
-hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 8 and 16 nodes, both kernels; 32 nodes \textcolor{red}{TBD} \\
+hsapiens90.chr6 & 100 & distributed & 21,625,819 & 16 ranks/node: 8, 16, 32 nodes bounded and 32 materialized, both kernels \\
 \botrule
 \end{tabular}
 \end{table}
@@ -405,7 +405,9 @@ Table~\ref{tab:human16} crosses the two choices at 16 ranks per node, the
 density of the earlier sections. Bounded storage uses 4\,GiB per rank
 (64\,GiB of seed windows per node) on 8, 16 and 32 nodes; materialized
 storage needs 10.57\,TiB of seed windows and runs only on 32 nodes. All
-eight runs use one executable (eaa144c), and each is a single trial. On 32
+eight runs are single trials. The 8- and 16-node runs use executable
+eaa144c; the 32-node runs use f11a445, which differs only in running the
+PAF converter in a private directory per rank. On 32
 nodes a fresh 512-rank census precedes the runs. Materialized storage at
 this density is predicted to peak near 466\,GiB per node against a job
 limit of 476\,GiB, so those two runs are admitted by a gate calibrated on
@@ -424,24 +426,37 @@ minutes and the native merge 74.2 minutes, with node peaks of 213.15 and
 216.10\,GiB, 115.89 and 112.94\,GiB below the 329.04\,GiB model. A second
 sparse run in a separate allocation took 72.2 minutes.
 
-\todo[R1]{Results partly in (8 December). Done: 8 and 16 nodes, both
-kernels (waves 62893980 and 62882562), settings checked from
-\texttt{configuration}, \texttt{binary.sha256} and \texttt{placement}.
-Pending: 32 nodes, bounded and materialized (wave 62902345, build
-f11a445). Its build differs from eaa144c only in running the PAF converter
-in a private directory per rank; add a one-line footnote to the table when
-filling the row. Then report the comparison Saksham asked for (bounded on 16
-nodes against materialized on 32 nodes, time and node-hours), and only then
-update the abstract and introduction. If a materialized run fails the
-memory gate, say so here.}
+On 32 nodes all four runs reproduced the reference. With bounded storage
+(7 epochs) the native merge took 21.8 minutes and the sparse product 21.2,
+peaking at 182.63 and 173.66\,GiB against a 282.86\,GiB model; from 16
+nodes that is a speedup of 1.88 for both kernels. Materialized storage
+passed the gate with 10.40\,GiB of predicted headroom (465.97 against
+476.37\,GiB). The native merge took 21.4 minutes and peaked at
+463.49\,GiB; the sparse product took 19.4 minutes and peaked at
+467.68\,GiB, 1.71\,GiB above the prediction and 8.69\,GiB below the
+limit. Bounded storage thus cut the node peak by 61\% for the native merge
+and 63\% for the sparse product, at a cost of 1.9\% and 9.5\% in wall
+time. Bounded storage on 16 nodes used about as many node-hours as
+materialized storage on 32: 10.93 against 11.42 with the native merge and
+10.63 against 10.34 with the sparse product.
+
+\todo[R1]{All 16-ranks-per-node runs are in (9 December; waves 62893980,
+62882562, 62902345), settings checked from \texttt{configuration},
+\texttt{binary.sha256} and \texttt{placement}. The materialized sparse peak
+exceeded the gate's prediction by 1.71\,GiB, inside the 8\,GiB required
+headroom; recalibrate the gate before running closer to the limit. Next:
+coauthor review, then update the abstract and introduction.}
 
 \begin{table*}[!t]
 \caption{hsapiens90.chr6 at $f=100$ with 16 ranks per node: native and
 sparse seed generation, bounded (4\,GiB per rank) and materialized
-storage. One run per cell, one executable (eaa144c); within a row the two
-kernels share an allocation and settings. Wall time in minutes; peak is the
+storage. One run per cell; within a row the two kernels share an allocation
+and settings. Executable eaa144c on 8 and 16 nodes; f11a445 on 32 nodes,
+identical except that each rank runs the PAF converter in its own
+directory. Wall time in minutes; peak is the
 fullest node's; model is the planned node memory used for
-admission.}\label{tab:human16}
+admission; for materialized storage it is the gate's predicted
+peak.}\label{tab:human16}
 \small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{@{}lrrrrrrrrr@{}}
 \toprule
@@ -455,9 +470,11 @@ bounded & 8 & 128 & 1 & 26 & 329.04 & 74.2 & 216.10 & 71.9 & 213.15 \\
 % wave 62882562 (steps w16s-plan, w16s-run, w16n-plan, w16n-run); seconds 2,458.73 native, 2,391.02 sparse
 bounded & 16 & 256 & 1 & 14 & 299.08 & 41.0 & 203.99 & 39.9 & 206.28 \\
 % wave 62902345 (build f11a445; steps w32-census, w32s-plan, w32s-run, w32n-plan, w32n-run)
-bounded & 32 & 512 & 1 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+% seconds 1,309.17 native, 1,274.67 sparse
+bounded & 32 & 512 & 1 & 7 & 282.86 & 21.8 & 182.63 & 21.2 & 173.66 \\
 % wave 62902345 (steps w32n-rma, w32s-rma; calibrated gate, gate.json)
-materialized & 32 & 512 & 1 & -- & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+% seconds 1,285.11 native, 1,163.69 sparse; gate predicted 465.97, ceiling 476.37
+materialized & 32 & 512 & 1 & -- & 465.97 & 21.4 & 463.49 & 19.4 & 467.68 \\
 \botrule
 \end{tabular}
 \end{table*}
@@ -476,15 +493,21 @@ per rank is unchanged (1,982.15\,s at 1\,GiB and 1,967.60\,s at 4\,GiB): the
 work is the same, but every epoch ends when its slowest item does. Fewer
 epochs mean fewer such waits: 4\,GiB cuts cleanup to 567.36\,s, and 32
 nodes, with 14 epochs, to 174.26\,s.
-\todo[R5]{Fill the four 32-node, 16-rank columns from the queued runs
-(\texttt{epoch\_stages.py}) and describe them here.}
+At 512 ranks the same pattern holds at smaller scale. Bounded storage
+adds 70\,s of planning and raises cleanup from 17.77 to 53.74\,s and
+claims from 70.65 to 106.77\,s, but its fill is faster (136.28 against
+254.94\,s native), and alignment is within 1.1\% of the materialized runs.
+Native counting is again about 3.5 times slower than sparse (46.04 against
+13.07\,s); with materialized storage the sparse product also fills faster
+(167.09 against 254.94\,s), which accounts for most of its 2-minute lead.
 
 \begin{table*}[!t]
 \caption{Stage times for hsapiens90.chr6 at $f=100$, in seconds on the
 slowest rank, summed over epochs. Stages overlap and the maxima come from
 different ranks, so columns do not add up to the wall time. Planning is
 rank 0's time. Each column is one run; for the earlier 32-node bounded
-configuration it is the median run of three.}\label{tab:human-stages}
+configuration it is the median run of three. The 32$\times$16 columns
+use executable f11a445 (Table~\ref{tab:human16}).}\label{tab:human-stages}
 \small\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrrrrrr@{}}
 \toprule
@@ -495,15 +518,15 @@ Storage & mat. & 1\,GiB & 4\,GiB & 4\,GiB & 4\,GiB & mat. & mat. & 4\,GiB & 4\,G
 Nodes $\times$ ranks/node & 32$\times$4 & 16$\times$8 & 16$\times$8 & 16$\times$8 & 32$\times$8 & 32$\times$16 & 32$\times$16 & 32$\times$16 & 32$\times$16 \\
 \midrule
 % 62692860, 62694424, 62723776, 62782220, 62820729 (median of 62814256/62820729/62838184; epoch_stages.py); then wave 62902345
-Global planning & -- & 236.44 & 254.94 & 234.96 & 122.77 & -- & -- & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-Seed counting & 44.87 & 46.52 & 46.07 & 161.49 & 23.49 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-Fill & 366.47 & 357.25 & 363.24 & 340.89 & 170.10 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-Cost estimate & 273.84 & 320.89 & 305.47 & 301.31 & 278.04 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-Claims and waits & 75.18 & 279.39 & 200.68 & 203.01 & 129.65 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-Alignment & 1,967.65 & 2,615.23 & 2,078.04 & 2,089.40 & 1,089.56 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
-Giant cleanup & 29.33 & 2,001.55 & 567.36 & 590.26 & 174.26 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+Global planning & -- & 236.44 & 254.94 & 234.96 & 122.77 & -- & -- & 70.59 & 70.35 \\
+Seed counting & 44.87 & 46.52 & 46.07 & 161.49 & 23.49 & 45.80 & 13.01 & 46.04 & 13.07 \\
+Fill & 366.47 & 357.25 & 363.24 & 340.89 & 170.10 & 254.94 & 167.09 & 136.28 & 136.29 \\
+Cost estimate & 273.84 & 320.89 & 305.47 & 301.31 & 278.04 & 144.18 & 144.75 & 155.43 & 155.95 \\
+Claims and waits & 75.18 & 279.39 & 200.68 & 203.01 & 129.65 & 70.65 & 70.70 & 106.77 & 106.83 \\
+Alignment & 1,967.65 & 2,615.23 & 2,078.04 & 2,089.40 & 1,089.56 & 663.48 & 663.69 & 670.93 & 670.28 \\
+Giant cleanup & 29.33 & 2,001.55 & 567.36 & 590.26 & 174.26 & 17.77 & 17.72 & 53.74 & 53.74 \\
 \midrule
-Wall & 2,830.60 & 5,113.89 & 3,700.86 & 3,816.72 & 2,050.93 & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} & \textcolor{red}{TBD} \\
+Wall & 2,830.60 & 5,113.89 & 3,700.86 & 3,816.72 & 2,050.93 & 1,285.11 & 1,163.69 & 1,309.17 & 1,274.67 \\
 \botrule
 \end{tabular}
 \end{table*}
