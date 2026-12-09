@@ -1,17 +1,8 @@
 # State / handoff
 
-Last updated: 2026-10-12 (O1 closed).
+PR #22 was reviewed against main f342355. Job 62637239 tested d193d60 at 1/2/4 MPI ranks and matched the independent small6 reference for both kernels. The unit suite and sanitized seed oracle passed. Performance and larger fixed-reference comparisons are in [the benchmark results](spgemm-results.md). Human f=100 placement and file-backed storage are being evaluated on separate research branches. Next action on this branch is code review.
 
-## Current objective
-
-**O1 is closed.** See `o1-final-report.md` (ACM PDF:
-`docs/o1-report/o1-final-report.pdf`).
-- The extraction speedup (O1a) is merged in PR #7.
-- O1b, O1c, O1d and supermers were dropped, with evidence.
-
-There is no active objective. The next candidate is alignment-stage
-scheduling (proposal O3), pending a decision with the advisor
-(`decision-gate-2.md`).
+Historical environment/results below are retained as archival context.
 
 ## Code status
 

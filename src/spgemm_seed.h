@@ -1,0 +1,31 @@
+#ifndef SPGEMM_SEED_H
+#define SPGEMM_SEED_H
+#include <stdint.h>
+#include <stddef.h>
+
+/* Inputs borrow the adapter's sorted entries. LCP is the semantic LCP with
+ * the preceding occurrence. Payload is little-endian position + contig/strand. */
+typedef struct {
+    const uint8_t *entries;
+    size_t n;
+    int stride, mask_offset, pos_bytes, contig_bytes, ncontigs, soft_mask;
+} SeedOccurrences;
+
+typedef struct { size_t first, end; } SeedInterval;
+typedef struct {
+    SeedInterval *row;
+    size_t count, capacity;
+} PrefixRows;
+
+typedef struct {
+    uint8_t *length;               /* L: zero or selected depth, prefix implicit in input key */
+    PrefixRows right[41];          /* R^T: sorted interval rows for each selected depth */
+    size_t bytes;                  /* requested heap capacity, including spare interval slots */
+} SeedFactors;
+
+int seed_factors_build(SeedFactors *f, const SeedOccurrences *o, int cutoff);
+void seed_factors_free(SeedFactors *f);
+/* With output NULL accumulate task counts, otherwise advance task write cursors. */
+void seed_product(const SeedFactors *f, const SeedOccurrences *o,
+                  int64_t *tasks, uint8_t *output);
+#endif
