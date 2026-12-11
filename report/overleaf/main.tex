@@ -144,8 +144,9 @@ primate pangenomes the output is byte-identical to that of FastGA with one
 bug fixed; on 90 human haplotypes it is byte-identical across 64 to 512
 ranks, both seed generators and both storage modes. The slowest rank's aligning time is at most 1.05
 times the average. On 90 human chromosome-6 haplotypes with frequency
-cutoff $f=50$, \sys{} finishes in under 3 minutes on 32 nodes, about 84
-times faster than FastGA's 4 hours 7 minutes on one node. At $f=100$,
+cutoff $f=50$, \sys{} finishes in 2.95 minutes on 32 nodes (512 ranks)
+with a sparse seed product and bounded epochs, 84 times faster than
+FastGA's 4 hours 7 minutes on one node. At $f=100$,
 where FastGA runs out of memory on one node, it finishes in 19.4 minutes on 32 nodes (512 ranks) with a sparse seed
 product and all seeds in memory. Generating seeds in bounded epochs
 instead takes 21.2 minutes with 63\% less memory on the fullest node, runs

@@ -826,7 +826,7 @@ Figure~\ref{fig:tradeoff} as a second marker set.
 \begin{axis}[width=\columnwidth, height=6.2cm, xmode=log, ymode=log,
   log basis x=2, xtick={8,16,32}, xticklabels={8,16,32},
   xlabel={Nodes}, ylabel={Wall time (s)},
-  xmin=6.5, xmax=40, ymin=200, ymax=5000,
+  xmin=6.5, xmax=40, ymin=150, ymax=5000,
   ytick={250,500,1000,2000,4000}, yticklabels={250,500,1000,2000,4000},
   legend columns=2, legend cell align=left,
   legend style={font=\scriptsize, at={(0.5,-0.24)}, anchor=north, draw=none},
@@ -842,6 +842,9 @@ Figure~\ref{fig:tradeoff} as a second marker set.
                (16,508.89) -= (0,5.02) += (0,0.07)
                (32,278.95) -= (0,0.29) += (0,0.11)};
 \addlegendentry{$f=50$, sparse, 8/node}
+% f=50, sparse, 4 GiB, 16 ranks/node, single run (job 62921239)
+\addplot[only marks, mark=*, mark size=2.5pt, red!75!black] coordinates {(32,177.29)};
+\addlegendentry{$f=50$, sparse, 16/node}
 % f=100, 4 GiB, 16 ranks/node, single runs (Table human16)
 \addplot[mark=triangle*, mark size=2.5pt, blue!70!black]
   coordinates {(8,4449.52) (16,2458.73) (32,1309.17)};
@@ -863,7 +866,8 @@ Figure~\ref{fig:tradeoff} as a second marker set.
 and materialized storage as single 32-node points. Black and grey:
 sparse product at eight ranks per node, medians of three with min--max
 bars (smaller than the marks). Colour: 16 ranks per node, single runs
-(Table~\ref{tab:human16}); open marks are materialized. Dashed lines show
+(Table~\ref{tab:human16}, and the 512-rank $f=50$ run of
+Table~\ref{tab:f50-bounded}); open marks are materialized. Dashed lines show
 ideal scaling from the smallest node count of each series (from the
 native series for 16 ranks per node).}\label{fig:scaling}
 \end{figure}
